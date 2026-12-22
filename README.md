@@ -20,3 +20,14 @@ APK、词库预编译 bin、字体文件、签名密钥均不进仓库（见 .gi
 1. 克隆 Trime 官方 v3.3.13，打 `patches/trime-stable.patch`
 2. 编译 arm64 release
 3. 把主题、万象方案/词库、字体、图标并入 assets/shared，更新 checksums 后签名
+
+## 自动更新（两层）
+1. **应用内更新**：打开同文时查本仓库 GitHub Releases 最新版，
+   有新版弹窗「立刻更新」，点后应用内下载 APK，下载完直接弹安装
+   （首次需允许同文安装应用）。实现：`update/UpdateManager.kt`。
+2. **小改免更新**：主题、词条、图标等配置走热更新。打开应用时拉
+   `update/config.json` 清单，按 sha256 比对，只下载有变化的文件，
+   写进用户数据目录后重新部署，不用装新 APK。
+   改小东西时：改仓库里的主题/词条/图标文件，更新 config.json 里
+   对应 sha256，推上 main 即可，用户下次打开自动生效。
+   框架级改动（源码、词库结构）才发新 Release。

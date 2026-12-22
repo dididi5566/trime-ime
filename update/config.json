@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "files": [
+    {
+      "source": "theme/trime-custom.trime.yaml",
+      "target": "trime.yaml",
+      "sha256": "b419c6dc3d0e628e2482156f1317cae37778d3b8d60d91edf96310ab0ee852c1"
+    },
+    {
+      "source": "dict/custom_phrase.txt",
+      "target": "custom_phrase.txt",
+      "sha256": "a77831d7b56a9d62b473d9e2cc1617b9dca835ceb87452e90820ed841a249b83"
+    },
+    {
+      "source": "dict/custom_phrase.dict.yaml",
+      "target": "custom_phrase.dict.yaml",
+      "sha256": "cf4ef327587ec517cf9fce2c4d1bda752cff7e0aaf4ef3fcf5580f73ab56137e"
+    },
+    {
+      "source": "dict/user.dict.yaml",
+      "target": "user.dict.yaml",
+      "sha256": "174a07a0ae464aada13a2edfd4dee4407dd02c30fb8fffe943ca6ed04946f21c"
+    },
+    {
+      "source": "icons/grid.png",
+      "target": "backgrounds/icons/grid.png",
+      "sha256": "5d3984a590b0c1cbd9fe19e6cc6bf489e42ce867935f0faaa3d89e2963695ac4"
+    },
+    {
+      "source": "icons/emoji.png",
+      "target": "backgrounds/icons/emoji.png",
+      "sha256": "15e99a981adc88c181acb99bb7145f1843ef102f06593966b1caeaff81add423"
+    },
+    {
+      "source": "icons/keyboard.png",
+      "target": "backgrounds/icons/keyboard.png",
+      "sha256": "2353c692587704038862f4bdd2f5c3a944ecb6222f3184bacedbc9a393789b82"
+    },
+    {
+      "source": "icons/translate.png",
+      "target": "backgrounds/icons/translate.png",
+      "sha256": "4e5da3e26a0ede829109df8e52dbf099573e2baff2bfe899f306739ba2bad8dc"
+    },
+    {
+      "source": "icons/scissors.png",
+      "target": "backgrounds/icons/scissors.png",
+      "sha256": "8aee332b12768644a6819ee33fa35642b21efa813ce35362a9813d12b460cdce"
+    },
+    {
+      "source": "icons/chevron.png",
+      "target": "backgrounds/icons/chevron.png",
+      "sha256": "24894166b0f38f271eed63646cb87eda84f0fad6d5b71a5d80220c35eed3fac6"
+    }
+  ]
+}

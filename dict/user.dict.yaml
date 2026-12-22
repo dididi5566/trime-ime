@@ -1,0 +1,20 @@
+# Rime dictionary
+# encoding: utf-8
+#
+# 自定义固定词典，由 wanxiang.schema.yaml 的 translator/packs 挂载。
+# 编码与主词库一致：带声调拼音。
+#
+# 𲰼（U+32C3C，她的自用字，读 tā）：原放在 custom_phrase 里 ta 权重50，
+# 但 custom_phrase 的 Lua 是无条件置顶，权重只排 custom 内部顺序，
+# 打 ta 会排第1位压过「他」，空格上屏就错。故移到这里按权重自然排位：
+# zi 字表 ta 音节权重 他1433774 / 她1065514 / 它426440 / 塔4908 / 踏4809，
+# 权重20000 落在第4位（首屏6个内，一眼可见），不干扰他/她/它；
+# 之后靠 user_dict 词频学习，选得多会自动往前爬。
+# 注意：charset_filter 切到「小字集」时这个扩展区字可能被过滤，默认「大字集」可见。
+---
+name: user
+version: "1.0"
+sort: by_weight
+use_preset_vocabulary: false
+...
+𲰼	tā	20000

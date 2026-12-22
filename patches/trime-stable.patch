@@ -1,16 +1,33 @@
 diff --git a/app/build.gradle.kts b/app/build.gradle.kts
-index 76d686e..5a1a595 100644
+index 76d686e..c50a86f 100644
 --- a/app/build.gradle.kts
 +++ b/app/build.gradle.kts
-@@ -25,7 +25,7 @@ android {
+@@ -25,10 +25,11 @@ android {
          applicationId = "com.osfans.trime"
          minSdk = 21
          targetSdk = 37
 -        versionCode = 20261101
-+        versionCode = 20270103
++        versionCode = 20270104
          versionName = "3.3.13"
  
          multiDexEnabled = true
++        buildConfigField("int", "RELEASE_NUMBER", "13")
+         buildConfigField("String", "BUILDER", "\"${project.builder}\"")
+         buildConfigField("long", "BUILD_TIMESTAMP", project.buildTimestamp)
+         buildConfigField("String", "BUILD_COMMIT_HASH", "\"${project.buildCommitHash}\"")
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index 4d110b9..e224bdb 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -11,6 +11,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
+     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+     <uses-permission android:name="android.permission.VIBRATE" />
+     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
++    <uses-permission android:name="android.permission.INTERNET" />
++    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+ 
+     <queries>
+         <intent>
 diff --git a/app/src/main/java/com/osfans/trime/data/prefs/AppPrefs.kt b/app/src/main/java/com/osfans/trime/data/prefs/AppPrefs.kt
 index 6d8937c..fac91dd 100644
 --- a/app/src/main/java/com/osfans/trime/data/prefs/AppPrefs.kt
@@ -206,3 +223,33 @@ index 92ea752..9a1603a 100644
          val sidePadding = keyboardSidePaddingPx
          val unset = LayoutParams.UNSET
          if (sidePadding == 0) {
+diff --git a/app/src/main/java/com/osfans/trime/ui/main/MainActivity.kt b/app/src/main/java/com/osfans/trime/ui/main/MainActivity.kt
+index b67148c..681c140 100644
+--- a/app/src/main/java/com/osfans/trime/ui/main/MainActivity.kt
++++ b/app/src/main/java/com/osfans/trime/ui/main/MainActivity.kt
+@@ -26,6 +26,7 @@ import androidx.core.view.isVisible
+ import androidx.core.view.updateLayoutParams
+ import androidx.navigation.NavController
+ import androidx.navigation.NavDestination.Companion.hasRoute
++import androidx.lifecycle.lifecycleScope
+ import androidx.navigation.fragment.NavHostFragment
+ import com.hjq.permissions.Permission
+ import com.hjq.permissions.XXPermissions
+@@ -39,6 +40,7 @@ import com.osfans.trime.databinding.ActivityMainBinding
+ import com.osfans.trime.ui.setup.SetupActivity
+ import com.osfans.trime.util.item
+ import com.osfans.trime.util.parcelable
++import com.osfans.trime.util.UpdateManager
+ import com.osfans.trime.util.startActivity
+ import com.osfans.trime.worker.BackgroundSyncWork
+ import splitties.views.topPadding
+@@ -145,6 +147,9 @@ class MainActivity : AppCompatActivity() {
+         supportActionBar?.setDisplayHomeAsUpEnabled(true)
+         processIntent(intent)
+         checkNotificationPermission()
++        UpdateManager.checkOnLaunch(this, lifecycleScope) {
++            viewModel.rime.launchOnReady { it.deploy() }
++        }
+     }
+ 
+     override fun onNewIntent(intent: Intent) {

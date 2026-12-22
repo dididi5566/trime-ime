@@ -1,0 +1,19 @@
+<!--
+  ~ SPDX-FileCopyrightText: 2026 Rime community
+  ~ SPDX-License-Identifier: GPL-3.0-or-later
+  -->
+
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M4,5h16a2,2 0,0 1,2 2v10a2,2 0,0 1,-2 2L4,19a2,2 0,0 1,-2 -2L2,7a2,2 0,0 1,2 -2z"
+        android:strokeWidth="1.6"
+        android:strokeColor="#ffffff" />
+    <path
+        android:fillColor="#ffffff"
+        android:pathData="M6,8h1.6v1.6L6,9.6zM9.2,8h1.6v1.6L9.2,9.6zM12.4,8H14v1.6h-1.6zM15.6,8h1.6v1.6h-1.6zM6,11h1.6v1.6L6,12.6zM9.2,11h1.6v1.6L9.2,12.6zM12.4,11H14v1.6h-1.6zM15.6,11h1.6v1.6h-1.6zM7.5,14.5h9V16h-9z" />
+</vector>
