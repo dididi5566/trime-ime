@@ -234,54 +234,44 @@ object VoiceInput {
      * 插值并叠一层向外扩散的微波纹，竖条连续过渡、不跳变。
      */
     class WaveView(context: Context) : View(context) {
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
-        private val bars = 25
-        private var smoothAmp = 0f
+        // 学成熟声纹（AppleLikeWaves 每条独立弹簧、静止收回成点）：整条虚线每个点
+        // 本身就是一根线，点在什么位置线就在什么位置上下延伸生长、回落缩回点；
+        // 不另画点再叠线，线端平直无圆帽，根根分开不糊。
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.BUTT }
+        private val count = 57
+        private val heights = FloatArray(count)
+        private val velocity = FloatArray(count)
         private var lastFrameNs = 0L
         override fun onDraw(canvas: Canvas) {
             val d = resources.displayMetrics.density
             val cy = height / 2f
-            val span = width * 0.80f
+            val span = width * 0.68f
             val x0 = (width - span) / 2f
             val nowNs = System.nanoTime()
-            val dtMs = if (lastFrameNs == 0L) 16f else ((nowNs - lastFrameNs) / 1_000_000f).coerceIn(1f, 50f)
+            val dt = if (lastFrameNs == 0L) 0.016f else ((nowNs - lastFrameNs) / 1e9f).coerceIn(0.001f, 0.05f)
             lastFrameNs = nowNs
-            // 音量平滑：攻击快、释放慢，指数缓动
-            val target = amplitude.coerceIn(0f, 1f)
-            val tau = if (target > smoothAmp) 55f else 230f
-            smoothAmp += (target - smoothAmp) * (1f - kotlin.math.exp(-dtMs / tau))
-            val level = 0.05f + 0.95f * smoothAmp
-            // 两侧虚线点：左蓝 -> 中青 -> 右紫，靠近中心渐隐让给竖条
-            paint.style = Paint.Style.FILL
-            val dots = 72
-            for (i in 0..dots) {
-                val t = i.toFloat() / dots
-                val dist = kotlin.math.abs(t - 0.5f) * 2f
-                if (dist < 0.20f) continue
+            val level = amplitude.coerceIn(0f, 1f)
+            val dotHalf = 0.75f * d
+            val maxHalf = height * 0.34f
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 1.1f * d
+            for (i in 0 until count) {
+                val t = i.toFloat() / (count - 1)
+                val off = i - (count - 1) / 2f
+                val envelope = kotlin.math.exp(-(off * off) / (2f * 4.5f * 4.5f))
+                val ripple = 0.88f + 0.12f * kotlin.math.sin(nowNs / 1e6f * 0.006f - kotlin.math.abs(off) * 0.55f)
+                val target = dotHalf + level * envelope * ripple * maxHalf
+                // 阻尼弹簧：生长/回落连续过渡，静音时每根线缩回成点
+                val stiffness = 260f; val damping = 26f
+                val accel = (target - heights[i]) * stiffness - velocity[i] * damping
+                velocity[i] += accel * dt
+                heights[i] = (heights[i] + velocity[i] * dt).coerceAtLeast(dotHalf * 0.6f)
                 paint.color = when {
                     t < 0.5f -> blend(0xFF3E8BFD.toInt(), 0xFF37C5ED.toInt(), t * 2f)
                     else -> blend(0xFF37C5ED.toInt(), 0xFFB04FD8.toInt(), (t - 0.5f) * 2f)
                 }
-                canvas.drawCircle(x0 + span * t, cy, 1.5f * d, paint)
-            }
-            // 中心竖条：高斯包络 + 向外扩散微波纹
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 2.0f * d
-            val barSpan = span * 0.30f
-            val gap = barSpan / bars
-            val sigma = bars * 0.30f
-            val phase = nowNs / 1_000_000f * 0.005f
-            for (i in 0 until bars) {
-                val off = i - (bars - 1) / 2f
-                val envelope = kotlin.math.exp(-(off * off) / (2f * sigma * sigma))
-                val ripple = 0.86f + 0.14f * kotlin.math.sin(phase - kotlin.math.abs(off) * 0.45f)
-                val h = maxOf(level * envelope * ripple * height * 0.40f, 1.5f * d)
-                paint.color = when {
-                    off < 0 -> blend(0xFF37C5ED.toInt(), 0xFF3E8BFD.toInt(), -off / (bars / 2f) * 0.55f)
-                    else -> blend(0xFF37C5ED.toInt(), 0xFF9B5DE5.toInt(), off / (bars / 2f) * 0.55f)
-                }
-                val x = width / 2f + off * gap
-                canvas.drawLine(x, cy - h, x, cy + h, paint)
+                val x = x0 + span * t
+                canvas.drawLine(x, cy - heights[i], x, cy + heights[i], paint)
             }
             postInvalidateOnAnimation()
         }
@@ -404,7 +394,11 @@ object VoiceInput {
                             if (a > peak) peak = a
                         }
                     }
-                    amplitude = (peak / 32768f * 2.2f).coerceIn(0f, 1f)
+                    // 噪声门：环境底噪峰值以下一律归零，没声音就是一条平的虚线点；
+                    // 过门后按音量大小映射，声音越大波动越大。
+                    val raw = peak / 32768f
+                    amplitude = if (raw < 0.055f) 0f
+                        else Math.pow(((raw - 0.055f) / 0.45f).coerceIn(0f, 1f).toDouble(), 0.7).toFloat()
                     pushLevel(amplitude)
                     val low = amplitude < 0.08f
                     if (low != volumeHintLow) {
