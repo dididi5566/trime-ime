@@ -463,7 +463,7 @@ liquid_keyboard:
       - BackSpace
       - space1
       - Return1
-  keyboards: [emoji, ywz, history, cn, ascii, symbol, math, pinyin, unit, list]  #tab列表（仅保留已定义且type合法者；剪贴板走独立Clipboard页，见liquid_keyboard_clipboard）
+  keyboards: [history, cn, ascii, url, symbol, math, unit, emoji, ywz, pinyin, list]  #tab列表（仅保留已定义且type合法者；剪贴板走独立Clipboard页，见liquid_keyboard_clipboard）
 
   # type仅支持 SINGLE/SYMBOL/TABS/HISTORY；原CANDIDATE/CLIPBOARD/COLLECTION/DRAFT
   # 会被源码跳过（剪贴/收藏在独立剪贴板页），相关段已删
@@ -518,6 +518,10 @@ liquid_keyboard:
       - { click: "(￣ω￣)", label: "(￣ω￣)" }
       - { click: "(；￣Д￣)", label: "(；￣Д￣)" }
       - { click: "(⊙ˍ⊙)", label: "(⊙ˍ⊙)" }
+  url:
+    name: 网址
+    type: SINGLE
+    keys: [".com", ".cn", ".net", ".org", "@", "www.", "http://", "https://", "/", ":", ".", "-", "_", "~", "?", "&", "=", "#", "%", "+"]
   math:   #tab名称
     type: SINGLE
     name: 数学
@@ -3573,49 +3577,36 @@ preset_keyboards:
 
   number:
     name: 数字
-    author: 'amzxyz'
     ascii_mode: 0
-    width: 16.6
-    height: 100 #按键高度
-    horizontal_gap: 0
-    vertical_gap: 0 #按键行距
-    round_corner: 0
+    width: 20
+    height: 62
+    horizontal_gap: 4
+    vertical_gap: 6
+    round_corner: 8
     keys:
-      # 第一行
-      - { click: '{}{Left}', long_click: '^' }
-      - { click: '+', long_click: '%' }
-      - { click: 1 }
-      - { click: 2 }
-      - { click: 3 }
-      - { click: Back, __include: styl/off_func }
-      # 第二行
-      - { click: '[]{Left}', long_click: 'riqi' }
-      - { click: '-', long_click: '±' }
-      - { click: 4 }
-      - { click: 5 }
-      - { click: 6 }
-      - { click: Delete, __include: styl/off_func }
-      # 第三行
-      - { click: '(){Left}', long_click: 'jine' }
-      - { click: '*', long_click: '×' }
-      - { click: 7 }
-      - { click: 8 }
-      - { click: 9 }
-      - { click: BackSpace, __include: styl/off_func }
-      # 第四行
-      - { click: '=', long_click: 'jisuan' }
-      - { click: '/', long_click: '÷' }
-      - { click: space2, long_click: paste}
-      - { click: 0 }
-      - { click: '.' }
-      - {
-          click: Return,
-          key_back_color: enter_sym_back_color,
-          hilited_key_back_color: hilited_enter_sym_back_color,
-          key_text_color: enter_sym_text_color,
-          hilited_key_text_color: enter_sym_text_color,
-        }
-      - { click: '', width: 98, height: 8 }
+      - { click: '.', width: 15, key_back_color: off_key_back_color, __include: styl/off_key }
+      - { click: 1, width: 20 }
+      - { click: 2, width: 20 }
+      - { click: 3, width: 20 }
+      - { click: BackSpace, width: 15, key_back_color: off_key_back_color, __include: styl/off_key }
+      - { click: '/', width: 15, key_back_color: off_key_back_color, __include: styl/off_key }
+      - { click: 4, width: 20 }
+      - { click: 5, width: 20 }
+      - { click: 6, width: 20 }
+      - { click: '*', width: 15, key_back_color: off_key_back_color, __include: styl/off_key }
+      - { click: '+', width: 15, key_back_color: off_key_back_color, __include: styl/off_key }
+      - { click: 7, width: 20 }
+      - { click: 8, width: 20 }
+      - { click: 9, width: 20 }
+      - { click: '#', width: 15, key_back_color: off_key_back_color, __include: styl/off_key }
+      - { click: '-', width: 15, key_back_color: off_key_back_color, __include: styl/off_key }
+      - { click: '', width: 85 }
+      - { click: Keyboard_symbols, label: 符, width: 15, key_back_color: off_key_back_color, __include: styl/off_key }
+      - { click: Back, label: 返回, width: 20, key_back_color: off_key_back_color, __include: styl/off_key }
+      - { click: 0, width: 20 }
+      - { click: space, label: ' ', width: 20, key_back_color: off_key_back_color, __include: styl/off_key }
+      - { click: Return, width: 15, key_back_color: off_key_back_color, __include: styl/off_key }
+
   14number: # 显式展开（原 __patch 列表源码 DSL 不支持，会触发回退）
     name: 数字
     author: amzxyz

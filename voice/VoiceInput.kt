@@ -63,13 +63,40 @@ object VoiceInput {
     @Volatile private var recognizer: OfflineRecognizer? = null
     @Volatile private var downloading = false
     @Volatile private var holding = false
-    @Volatile private var overlay: LinearLayout? = null
-    @Volatile private var overlayText: TextView? = null
+    @Volatile private var overlay: FrameLayout? = null
+    @Volatile private var volumeHint: TextView? = null
+    @Volatile private var cancelHint: TextView? = null
     @Volatile private var waveView: WaveView? = null
     @Volatile var amplitude: Float = 0f
+    // 真实音量历史：录音线程每块音频算 RMS 推入，声纹条按历史绘制，随声音实时波动
+    val levelHistory = FloatArray(15)
+    @Volatile var levelSeq = 0L
+    fun pushLevel(v: Float) {
+        synchronized(levelHistory) {
+            System.arraycopy(levelHistory, 1, levelHistory, 0, levelHistory.size - 1)
+            levelHistory[levelHistory.size - 1] = v
+        }
+        levelSeq++
+    }
+    @Volatile private var cancelled = false
+    @Volatile private var touchBaseY: Float? = null
+    @Volatile private var volumeHintLow = false
 
     /** 松手：结束录音并定稿上屏。 */
     fun stop() { holding = false }
+
+    /** 按住说话时手指移动：上滑超过阈值取消输入（搜狗小米版同款）。 */
+    fun onTouchMove(y: Float, density: Float) {
+        if (!holding || cancelled) return
+        val base = touchBaseY
+        if (base == null) { touchBaseY = y; return }
+        if (base - y > 56f * density) {
+            cancelled = true
+            mainHandler.post {
+                cancelHint?.apply { text = "松开取消输入"; setTextColor(0xFFE5484D.toInt()) }
+            }
+        }
+    }
 
     fun start(service: TrimeInputMethodService) {
         if (ContextCompat.checkSelfPermission(service, Manifest.permission.RECORD_AUDIO)
@@ -200,74 +227,127 @@ object VoiceInput {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    /** 声纹波形：竖条随音量起伏（讯飞/搜狗小米版语音框样式）。 */
+    /**
+     * 声纹：中心青色竖条随音量起伏，向两侧渐成蓝紫虚线点
+     * （照搜狗小米版语音面板图2 量色：中心 #37C5ED，左蓝右紫）。
+     */
     class WaveView(context: Context) : View(context) {
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF2E7CF6.toInt(); strokeCap = Paint.Cap.ROUND
-        }
-        private val levels = FloatArray(28)
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
+        private val levels = FloatArray(15)
         override fun onDraw(canvas: Canvas) {
             val d = resources.displayMetrics.density
-            paint.strokeWidth = 3.5f * d
-            val gap = width.toFloat() / levels.size
-            val now = SystemClock.uptimeMillis() / 90.0
+            val cy = height / 2f
+            val span = width * 0.80f
+            val x0 = (width - span) / 2f
+            // 两侧虚线点：左蓝 -> 中青 -> 右紫
+            paint.style = Paint.Style.FILL
+            val dots = 64
+            for (i in 0..dots) {
+                val t = i.toFloat() / dots
+                val x = x0 + span * t
+                val dist = kotlin.math.abs(t - 0.5f) * 2f
+                if (dist < 0.16f) continue
+                paint.color = when {
+                    t < 0.5f -> blend(0xFF3E8BFD.toInt(), 0xFF37C5ED.toInt(), t * 2f)
+                    else -> blend(0xFF37C5ED.toInt(), 0xFFB04FD8.toInt(), (t - 0.5f) * 2f)
+                }
+                canvas.drawCircle(x, cy, 1.6f * d, paint)
+            }
+            // 中心竖条
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 3f * d
+            paint.color = 0xFF2FB9E8.toInt()
+            val barSpan = span * 0.17f
+            val gap = barSpan / levels.size
+            val hist = synchronized(levelHistory) { levelHistory.copyOf() }
             for (i in levels.indices) {
-                val target = (0.15f + amplitude * (0.55f + 0.45f *
-                    kotlin.math.sin(now + i * 0.9).toFloat().let { (it + 1) / 2 }))
-                    .coerceIn(0.12f, 1f)
-                levels[i] += (target - levels[i]) * 0.45f
-                val h = levels[i] * height * 0.46f
-                val x = gap * i + gap / 2
-                canvas.drawLine(x, height / 2f - h, x, height / 2f + h, paint)
+                val center = 1f - kotlin.math.abs(i - levels.size / 2f) / (levels.size / 2f)
+                // 条高 = 真实音量历史（中心加权），不是固定动画
+                val target = (0.06f + hist[i] * (0.35f + 0.65f * center)).coerceIn(0.06f, 1f)
+                levels[i] += (target - levels[i]) * 0.65f
+                val h = maxOf(levels[i] * height * 0.42f, 2.5f * d)
+                val x = width / 2f - barSpan / 2f + gap * i + gap / 2f
+                canvas.drawLine(x, cy - h, x, cy + h, paint)
             }
             postInvalidateDelayed(50)
         }
+        private fun blend(a: Int, b: Int, t: Float): Int {
+            fun ch(c: Int, shift: Int) = (c shr shift) and 0xFF
+            val r = (ch(a, 16) + (ch(b, 16) - ch(a, 16)) * t).toInt()
+            val g = (ch(a, 8) + (ch(b, 8) - ch(a, 8)) * t).toInt()
+            val bl = (ch(a, 0) + (ch(b, 0) - ch(a, 0)) * t).toInt()
+            return Color.rgb(r, g, bl)
+        }
     }
 
-    private fun showOverlay(service: TrimeInputMethodService, text: String) {
+    /**
+     * 语音面板（照搜狗小米版图2）：整个键盘区被白色圆角面板替代，
+     * 顶部居中「倾听中...」，中间细声纹，下方音量提示与「上滑取消输入」，
+     * 底部左右图标栏保留（面板不盖到底）；识别文字只在输入框实时出，不在面板重复。
+     */
+    private fun showOverlay(service: TrimeInputMethodService) {
         mainHandler.post {
             val decor = service.window?.window?.decorView as? ViewGroup ?: return@post
-            if (overlay == null) {
-                val d = service.resources.displayMetrics.density
-                val card = LinearLayout(service).apply {
-                    orientation = LinearLayout.VERTICAL
-                    gravity = Gravity.CENTER
-                    background = GradientDrawable().apply {
-                        cornerRadius = 28f * d; setColor(0xF7FFFFFF.toInt())
-                    }
-                    elevation = 12f * d
-                    val pad = (20 * d).toInt()
-                    setPadding(pad, (14 * d).toInt(), pad, (14 * d).toInt())
-                    layoutParams = FrameLayout.LayoutParams(
-                        (300 * d).toInt(), FrameLayout.LayoutParams.WRAP_CONTENT,
-                        Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
-                    ).apply { bottomMargin = (330 * d).toInt() }
+            if (overlay != null) return@post
+            val d = service.resources.displayMetrics.density
+            fun dp(v: Float) = (v * d).toInt()
+            val panel = LinearLayout(service).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                background = GradientDrawable().apply {
+                    cornerRadius = 14f * d; setColor(0xFFFFFFFF.toInt())
                 }
-                val tv = TextView(service).apply {
-                    setTextColor(0xFF222228.toInt()); textSize = 17f
-                    gravity = Gravity.CENTER; minLines = 1; maxLines = 3
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                ).apply {
+                    leftMargin = dp(17f); rightMargin = dp(17f)
+                    topMargin = dp(10f); bottomMargin = dp(58f)
                 }
-                val wv = WaveView(service).apply {
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT, (56 * d).toInt(),
-                    )
-                }
-                val hint = TextView(service).apply {
-                    setText("松开结束"); setTextColor(0xFF9AA0A6.toInt()); textSize = 12f
-                    gravity = Gravity.CENTER
-                }
-                card.addView(tv); card.addView(wv); card.addView(hint)
-                overlay = card; overlayText = tv; waveView = wv
-                decor.addView(card)
             }
-            overlayText?.text = text.ifEmpty { "正在听……" }
+            val title = TextView(service).apply {
+                text = "倾听中..."; setTextColor(0xFF8E8E93.toInt()); textSize = 16f
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = dp(24f) }
+            }
+            val wv = WaveView(service).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f,
+                )
+            }
+            val vol = TextView(service).apply {
+                text = "请提高说话音量..."; setTextColor(0xFFC4C4C8.toInt()); textSize = 11.5f
+                gravity = Gravity.CENTER; visibility = View.INVISIBLE
+            }
+            val cancel = TextView(service).apply {
+                text = "上滑取消输入"; setTextColor(0xFF9A9AA0.toInt()); textSize = 14f
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = dp(10f); bottomMargin = dp(26f) }
+            }
+            panel.addView(title); panel.addView(wv); panel.addView(vol); panel.addView(cancel)
+            val root = FrameLayout(service).apply {
+                setBackgroundColor(0xFFEEEFF3.toInt())
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                )
+                addView(panel)
+            }
+            overlay = root; volumeHint = vol; cancelHint = cancel; waveView = wv
+            decor.addView(root)
         }
     }
 
     private fun hideOverlay() {
         mainHandler.post {
             (overlay?.parent as? ViewGroup)?.removeView(overlay)
-            overlay = null; overlayText = null; waveView = null; amplitude = 0f
+            overlay = null; volumeHint = null; cancelHint = null; waveView = null; amplitude = 0f
         }
     }
 
@@ -277,7 +357,9 @@ object VoiceInput {
     private fun record(service: TrimeInputMethodService, model: File, tokens: File) {
         if (holding) return
         holding = true
-        showOverlay(service, "")
+        cancelled = false
+        touchBaseY = null
+        showOverlay(service)
         thread {
             val rate = 16000
             val samples = ArrayList<Float>()
@@ -305,6 +387,14 @@ object VoiceInput {
                         }
                     }
                     amplitude = (peak / 32768f * 2.2f).coerceIn(0f, 1f)
+                    pushLevel(amplitude)
+                    val low = amplitude < 0.08f
+                    if (low != volumeHintLow) {
+                        volumeHintLow = low
+                        mainHandler.post {
+                            volumeHint?.visibility = if (low) View.VISIBLE else View.INVISIBLE
+                        }
+                    }
                 }
                 val now = System.currentTimeMillis()
                 val size = synchronized(samples) { samples.size }
@@ -312,9 +402,8 @@ object VoiceInput {
                     lastDecodeAt = now
                     val audio = synchronized(samples) { samples.toFloatArray() }
                     val text = runCatching { recognize(model, tokens, audio) }.getOrDefault("")
-                    if (text.isNotEmpty() && text != lastText) {
+                    if (text.isNotEmpty() && text != lastText && !cancelled) {
                         lastText = text
-                        showOverlay(service, text)
                         mainHandler.post {
                             service.currentInputConnection?.setComposingText(text, 1)
                         }
@@ -329,7 +418,11 @@ object VoiceInput {
             mainHandler.post {
                 hideOverlay()
                 val ic = service.currentInputConnection
-                if (text.isNotEmpty()) {
+                if (cancelled) {
+                    // 上滑取消：清空 composing 预览，不上屏
+                    ic?.setComposingText("", 1)
+                    ic?.finishComposingText()
+                } else if (text.isNotEmpty()) {
                     ic?.commitText(text, 1)
                 } else {
                     ic?.finishComposingText()
