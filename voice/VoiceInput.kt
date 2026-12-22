@@ -9,6 +9,18 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Handler
 import android.os.Looper
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.os.SystemClock
+import android.view.View
+import android.widget.LinearLayout
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
@@ -50,6 +62,14 @@ object VoiceInput {
     private val mainHandler = Handler(Looper.getMainLooper())
     @Volatile private var recognizer: OfflineRecognizer? = null
     @Volatile private var downloading = false
+    @Volatile private var holding = false
+    @Volatile private var overlay: LinearLayout? = null
+    @Volatile private var overlayText: TextView? = null
+    @Volatile private var waveView: WaveView? = null
+    @Volatile var amplitude: Float = 0f
+
+    /** 松手：结束录音并定稿上屏。 */
+    fun stop() { holding = false }
 
     fun start(service: TrimeInputMethodService) {
         if (ContextCompat.checkSelfPermission(service, Manifest.permission.RECORD_AUDIO)
@@ -180,19 +200,87 @@ object VoiceInput {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
+    /** 声纹波形：竖条随音量起伏（讯飞/搜狗小米版语音框样式）。 */
+    class WaveView(context: Context) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF2E7CF6.toInt(); strokeCap = Paint.Cap.ROUND
+        }
+        private val levels = FloatArray(28)
+        override fun onDraw(canvas: Canvas) {
+            val d = resources.displayMetrics.density
+            paint.strokeWidth = 3.5f * d
+            val gap = width.toFloat() / levels.size
+            val now = SystemClock.uptimeMillis() / 90.0
+            for (i in levels.indices) {
+                val target = (0.15f + amplitude * (0.55f + 0.45f *
+                    kotlin.math.sin(now + i * 0.9).toFloat().let { (it + 1) / 2 }))
+                    .coerceIn(0.12f, 1f)
+                levels[i] += (target - levels[i]) * 0.45f
+                val h = levels[i] * height * 0.46f
+                val x = gap * i + gap / 2
+                canvas.drawLine(x, height / 2f - h, x, height / 2f + h, paint)
+            }
+            postInvalidateDelayed(50)
+        }
+    }
+
+    private fun showOverlay(service: TrimeInputMethodService, text: String) {
+        mainHandler.post {
+            val decor = service.window?.window?.decorView as? ViewGroup ?: return@post
+            if (overlay == null) {
+                val d = service.resources.displayMetrics.density
+                val card = LinearLayout(service).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    background = GradientDrawable().apply {
+                        cornerRadius = 28f * d; setColor(0xF7FFFFFF.toInt())
+                    }
+                    elevation = 12f * d
+                    val pad = (20 * d).toInt()
+                    setPadding(pad, (14 * d).toInt(), pad, (14 * d).toInt())
+                    layoutParams = FrameLayout.LayoutParams(
+                        (300 * d).toInt(), FrameLayout.LayoutParams.WRAP_CONTENT,
+                        Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
+                    ).apply { bottomMargin = (330 * d).toInt() }
+                }
+                val tv = TextView(service).apply {
+                    setTextColor(0xFF222228.toInt()); textSize = 17f
+                    gravity = Gravity.CENTER; minLines = 1; maxLines = 3
+                }
+                val wv = WaveView(service).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, (56 * d).toInt(),
+                    )
+                }
+                val hint = TextView(service).apply {
+                    setText("松开结束"); setTextColor(0xFF9AA0A6.toInt()); textSize = 12f
+                    gravity = Gravity.CENTER
+                }
+                card.addView(tv); card.addView(wv); card.addView(hint)
+                overlay = card; overlayText = tv; waveView = wv
+                decor.addView(card)
+            }
+            overlayText?.text = text.ifEmpty { "正在听……" }
+        }
+    }
+
+    private fun hideOverlay() {
+        mainHandler.post {
+            (overlay?.parent as? ViewGroup)?.removeView(overlay)
+            overlay = null; overlayText = null; waveView = null; amplitude = 0f
+        }
+    }
+
+    // 按住说话：增量解码实时出字（覆盖框 + 输入框 composing），松手定稿上屏。
+    // SenseVoice 非流式模型，每约 0.6 秒对已录音频增量解码一次做实时预览，
+    // 准确率与离线定稿一致；流式双语 Zipformer 混说错误率数倍于它且无标点，故不用。
     private fun record(service: TrimeInputMethodService, model: File, tokens: File) {
-        val samples = ArrayList<Float>()
-        val recording = java.util.concurrent.atomic.AtomicBoolean(true)
-        val dialog = AlertDialog.Builder(service)
-            .setTitle("语音输入")
-            .setMessage("正在听……说完点「完成」")
-            .setPositiveButton("完成") { _, _ -> recording.set(false) }
-            .setNegativeButton("取消") { _, _ -> recording.set(false); samples.clear() }
-            .setCancelable(false)
-            .create()
-        service.showDialog(dialog)
+        if (holding) return
+        holding = true
+        showOverlay(service, "")
         thread {
             val rate = 16000
+            val samples = ArrayList<Float>()
             val minBuf = AudioRecord.getMinBufferSize(
                 rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
             )
@@ -203,28 +291,48 @@ object VoiceInput {
             )
             val buf = ShortArray(1600)
             recorder.startRecording()
-            while (recording.get()) {
+            var lastDecodeAt = 0L
+            var lastText = ""
+            while (holding) {
                 val n = recorder.read(buf, 0, buf.size)
                 if (n > 0) {
+                    var peak = 0
                     synchronized(samples) {
-                        for (i in 0 until n) samples.add(buf[i] / 32768f)
+                        for (i in 0 until n) {
+                            samples.add(buf[i] / 32768f)
+                            val a = kotlin.math.abs(buf[i].toInt())
+                            if (a > peak) peak = a
+                        }
+                    }
+                    amplitude = (peak / 32768f * 2.2f).coerceIn(0f, 1f)
+                }
+                val now = System.currentTimeMillis()
+                val size = synchronized(samples) { samples.size }
+                if (now - lastDecodeAt > 600 && size > rate / 2) {
+                    lastDecodeAt = now
+                    val audio = synchronized(samples) { samples.toFloatArray() }
+                    val text = runCatching { recognize(model, tokens, audio) }.getOrDefault("")
+                    if (text.isNotEmpty() && text != lastText) {
+                        lastText = text
+                        showOverlay(service, text)
+                        mainHandler.post {
+                            service.currentInputConnection?.setComposingText(text, 1)
+                        }
                     }
                 }
             }
-            recorder.stop()
-            recorder.release()
+            recorder.stop(); recorder.release()
             val audio = synchronized(samples) { samples.toFloatArray() }
-            if (audio.size < rate / 4) {
-                mainHandler.post { dialog.dismiss() }
-                return@thread
-            }
-            mainHandler.post { dialog.setMessage("正在识别……") }
-            val text = runCatching { recognize(model, tokens, audio) }.getOrDefault("")
+            val text = if (audio.size >= rate / 4)
+                runCatching { recognize(model, tokens, audio) }.getOrDefault(lastText)
+            else lastText
             mainHandler.post {
-                dialog.dismiss()
+                hideOverlay()
+                val ic = service.currentInputConnection
                 if (text.isNotEmpty()) {
-                    service.commitText(text)
+                    ic?.commitText(text, 1)
                 } else {
+                    ic?.finishComposingText()
                     Toast.makeText(service, "没听清，再试一次", Toast.LENGTH_SHORT).show()
                 }
             }
