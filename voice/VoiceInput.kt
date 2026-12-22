@@ -17,6 +17,8 @@ import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OfflineSenseVoiceModelConfig
 import com.osfans.trime.ime.core.TrimeInputMethodService
 import com.osfans.trime.ui.main.MainActivity
+import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
+import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -32,10 +34,17 @@ object VoiceInput {
         "c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51"
     private const val TOKENS_SHA256 =
         "f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc"
-    private val BASES = listOf(
-        "https://github.com/dididi5566/trime-ime/releases/download/voice-model",
-        "https://gh-proxy.com/https://github.com/dididi5566/trime-ime/releases/download/voice-model",
-        "https://ghproxy.net/https://github.com/dididi5566/trime-ime/releases/download/voice-model",
+    // 模型走 sherpa-onnx 官方发布（k2-fsa/sherpa-onnx 的 asr-models），
+    // 官方压缩包内含 model.int8.onnx 与 tokens.txt，下载后解包并逐文件校验。
+    private const val ARCHIVE_SHA256 =
+        "7d1efa2138a65b0b488df37f8b89e3d91a60676e416f515b952358d83dfd347e"
+    private const val ARCHIVE_URL =
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/" +
+            "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2"
+    private val URLS = listOf(
+        ARCHIVE_URL,
+        "https://gh-proxy.com/$ARCHIVE_URL",
+        "https://ghproxy.net/$ARCHIVE_URL",
     )
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -72,7 +81,7 @@ object VoiceInput {
         downloading = true
         val dialog = AlertDialog.Builder(service)
             .setTitle("语音输入")
-            .setMessage("首次使用需要下载离线语音模型（约 230MB），建议连 Wi-Fi。下载后完全离线识别。")
+            .setMessage("首次使用需要下载离线语音模型（约 163MB），建议连 Wi-Fi。下载后完全离线识别。")
             .setPositiveButton("开始下载") { _, _ ->
                 val progress = AlertDialog.Builder(service)
                     .setTitle("正在下载语音模型")
@@ -83,10 +92,15 @@ object VoiceInput {
                 thread {
                     val ok = runCatching {
                         dir.mkdirs()
-                        downloadFile("model.int8.onnx", File(dir, "model.int8.onnx"), MODEL_SHA256) { pct ->
+                        val archive = File(dir, "model.tar.bz2")
+                        downloadArchive(archive) { pct ->
                             mainHandler.post { progress.setMessage("$pct%") }
                         }
-                        downloadFile("tokens.txt", File(dir, "tokens.txt"), TOKENS_SHA256) {}
+                        mainHandler.post { progress.setMessage("正在解包……") }
+                        extractModel(archive, dir)
+                        archive.delete()
+                        check(sha256(File(dir, "model.int8.onnx")) == MODEL_SHA256) { "模型校验失败" }
+                        check(sha256(File(dir, "tokens.txt")) == TOKENS_SHA256) { "词表校验失败" }
                     }.isSuccess
                     downloading = false
                     mainHandler.post {
@@ -104,12 +118,27 @@ object VoiceInput {
         service.showDialog(dialog)
     }
 
-    private fun downloadFile(name: String, dest: File, sha256: String, onProgress: (Int) -> Unit) {
-        val tmp = File(dest.parentFile, "$name.part")
+    private fun extractModel(archive: File, dir: File) {
+        val wanted = setOf("model.int8.onnx", "tokens.txt")
+        TarArchiveInputStream(BZip2CompressorInputStream(archive.inputStream().buffered())).use { tar ->
+            var entry = tar.nextEntry
+            while (entry != null) {
+                val name = entry.name.substringAfterLast('/')
+                if (!entry.isDirectory && name in wanted) {
+                    File(dir, name).outputStream().use { tar.copyTo(it) }
+                }
+                entry = tar.nextEntry
+            }
+        }
+        check(wanted.all { File(dir, it).exists() }) { "解包不完整" }
+    }
+
+    private fun downloadArchive(dest: File, onProgress: (Int) -> Unit) {
+        val tmp = File(dest.parentFile, "${dest.name}.part")
         var lastError: Exception? = null
-        for (base in BASES) {
+        for (url in URLS) {
             try {
-                val conn = URL("$base/$name").openConnection() as HttpURLConnection
+                val conn = URL(url).openConnection() as HttpURLConnection
                 conn.connectTimeout = 15000
                 conn.readTimeout = 30000
                 conn.instanceFollowRedirects = true
@@ -127,7 +156,7 @@ object VoiceInput {
                         }
                     }
                 }
-                check(sha256(tmp) == sha256) { "校验失败" }
+                check(sha256(tmp) == ARCHIVE_SHA256) { "校验失败" }
                 check(tmp.renameTo(dest)) { "保存失败" }
                 return
             } catch (e: Exception) {
