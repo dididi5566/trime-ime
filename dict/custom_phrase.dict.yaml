@@ -1,0 +1,11 @@
+# Rime dictionary
+# encoding: utf-8
+# 同文输入法自制：用户字 𲰼（U+32C3C，tā，男也）拼音 ta
+# 部署时与万象 custom_phrase.dict.yaml 合并（保留万象原有条目，本条追加）
+---
+name: custom_phrase
+version: "LTS"
+sort: by_weight
+use_preset_vocabulary: false
+...
+𲰼	ta	50

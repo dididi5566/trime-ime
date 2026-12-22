@@ -1,0 +1,13 @@
+*.apk
+*.apk.idsig
+*.keystore
+*.jks
+*.bin
+*.gram
+*.ttf
+*.otf
+*.zip
+build/
+keystore*
+*password*
+*secret*

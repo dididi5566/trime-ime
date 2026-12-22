@@ -1,0 +1,208 @@
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index 76d686e..5a1a595 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -25,7 +25,7 @@ android {
+         applicationId = "com.osfans.trime"
+         minSdk = 21
+         targetSdk = 37
+-        versionCode = 20261101
++        versionCode = 20270103
+         versionName = "3.3.13"
+ 
+         multiDexEnabled = true
+diff --git a/app/src/main/java/com/osfans/trime/data/prefs/AppPrefs.kt b/app/src/main/java/com/osfans/trime/data/prefs/AppPrefs.kt
+index 6d8937c..fac91dd 100644
+--- a/app/src/main/java/com/osfans/trime/data/prefs/AppPrefs.kt
++++ b/app/src/main/java/com/osfans/trime/data/prefs/AppPrefs.kt
+@@ -188,7 +188,7 @@ class AppPrefs(
+         val hideKeySymbol = switch(R.string.hide_key_symbol, HIDE_KEY_SYMBOL, false)
+         val hideKeyHint = switch(R.string.hide_key_hint, HIDE_KEY_HINT, false)
+ 
+-        val soundOnKeyPress = switch(R.string.sound_on_keypress, SOUND_ON_KEYPRESS, false)
++        val soundOnKeyPress = switch(R.string.sound_on_keypress, SOUND_ON_KEYPRESS, true)
+         val soundVolume = int(
+             R.string.sound_volume,
+             KEY_SOUND_VOLUME,
+@@ -210,7 +210,7 @@ class AppPrefs(
+             "",
+         ) { soundOnKeyPress.getValue() && useCustomSoundEffect.getValue() }
+ 
+-        val vibrateOnKeyPress = switch(R.string.vibrate_on_key_press, VIBRATE_ON_KEY_PRESS, false)
++        val vibrateOnKeyPress = switch(R.string.vibrate_on_key_press, VIBRATE_ON_KEY_PRESS, true)
+         val vibrateOnKeyRelease = switch(
+             R.string.vibrate_on_key_release,
+             VIBRATE_ON_KEY_RELEASE,
+diff --git a/app/src/main/java/com/osfans/trime/data/theme/ColorManager.kt b/app/src/main/java/com/osfans/trime/data/theme/ColorManager.kt
+index 4a883ed..608e862 100644
+--- a/app/src/main/java/com/osfans/trime/data/theme/ColorManager.kt
++++ b/app/src/main/java/com/osfans/trime/data/theme/ColorManager.kt
+@@ -223,8 +223,14 @@ object ColorManager {
+     ): String {
+         val default = DataManager.userDataDir.resolve("backgrounds/${backgroundFolder(scope)}/$value")
+         if (!default.exists()) {
+-            val fallback = DataManager.userDataDir.resolve("backgrounds/$value")
+-            if (fallback.exists()) return fallback.absolutePath
++            // Bundled theme assets sync into shared/, user assets into rime/;
++            // check both so packaged icons/backgrounds resolve.
++            val fallbacks = listOf(
++                DataManager.userDataDir.resolve("backgrounds/$value"),
++                DataManager.sharedDataDir.resolve("backgrounds/${backgroundFolder(scope)}/$value"),
++                DataManager.sharedDataDir.resolve("backgrounds/$value"),
++            )
++            fallbacks.firstOrNull { it.exists() }?.let { return it.absolutePath }
+         }
+         return default.absolutePath
+     }
+diff --git a/app/src/main/java/com/osfans/trime/data/theme/ThemeFonts.kt b/app/src/main/java/com/osfans/trime/data/theme/ThemeFonts.kt
+index 6a08d17..8011719 100644
+--- a/app/src/main/java/com/osfans/trime/data/theme/ThemeFonts.kt
++++ b/app/src/main/java/com/osfans/trime/data/theme/ThemeFonts.kt
+@@ -68,7 +68,11 @@ class ThemeFonts(private val theme: Theme) {
+         get() = getTypeface(theme.toolBar.buttonFont.toList())
+ 
+     private fun makeFileStateList(names: List<String>): List<FileState> = names.asSequence()
+-        .map { File(fontDir, it) }
++        .map { name ->
++            // Bundled fonts sync into shared/fonts, user fonts into rime/fonts.
++            File(fontDir, name).takeIf { it.isFile }
++                ?: File(DataManager.sharedDataDir, "fonts/$name")
++        }
+         .filter { it.isFile }
+         .map { FileState(it.path, it.lastModified(), it.length()) }
+         .toList()
+diff --git a/app/src/main/java/com/osfans/trime/data/theme/ThemePrefs.kt b/app/src/main/java/com/osfans/trime/data/theme/ThemePrefs.kt
+index f14bca5..b7038c6 100644
+--- a/app/src/main/java/com/osfans/trime/data/theme/ThemePrefs.kt
++++ b/app/src/main/java/com/osfans/trime/data/theme/ThemePrefs.kt
+@@ -61,7 +61,7 @@ class ThemePrefs(
+         switch(
+             R.string.follow_system_day_night_color,
+             FOLLOW_SYSTEM_DAY_NIGHT,
+-            false,
++            true,
+         )
+ 
+     companion object {
+diff --git a/app/src/main/java/com/osfans/trime/ime/bar/ui/ToolButton.kt b/app/src/main/java/com/osfans/trime/ime/bar/ui/ToolButton.kt
+index 7d26716..8a0bce6 100644
+--- a/app/src/main/java/com/osfans/trime/ime/bar/ui/ToolButton.kt
++++ b/app/src/main/java/com/osfans/trime/ime/bar/ui/ToolButton.kt
+@@ -224,7 +224,7 @@ class ToolButton(context: Context, private val scope: ThemeScope) : GestureFrame
+ 
+         if (drawable != null) { // image icon
+             image.imageDrawable = drawable
+-            image.imageTintList = if (!useLocalImage) colorStateList else null
++            image.imageTintList = colorStateList // local image icons tinted per color scheme (dark/light)
+             label.isVisible = false
+             image.isVisible = true
+         } else { // text icon
+diff --git a/app/src/main/java/com/osfans/trime/ime/core/InputView.kt b/app/src/main/java/com/osfans/trime/ime/core/InputView.kt
+index 92ea752..9a1603a 100644
+--- a/app/src/main/java/com/osfans/trime/ime/core/InputView.kt
++++ b/app/src/main/java/com/osfans/trime/ime/core/InputView.kt
+@@ -12,6 +12,7 @@ import android.view.View
+ import android.view.WindowInsets
+ import android.view.inputmethod.EditorInfo
+ import android.view.inputmethod.InlineSuggestionsResponse
++import android.widget.FrameLayout
+ import android.widget.ImageView
+ import androidx.annotation.RequiresApi
+ import androidx.core.content.ContextCompat
+@@ -27,7 +28,10 @@ import com.osfans.trime.data.theme.ThemeScope
+ import com.osfans.trime.ime.bar.InputBarDelegate
+ import com.osfans.trime.ime.broadcast.EnterKeyDisplayDelegate
+ import com.osfans.trime.ime.broadcast.InputBroadcastReceiver
++import com.osfans.trime.R
+ import com.osfans.trime.ime.broadcast.InputBroadcaster
++import com.osfans.trime.ime.clipboard.ClipboardWindow
++import com.osfans.trime.util.AppUtils
+ import com.osfans.trime.ime.candidates.compact.CompactCandidateDelegate
+ import com.osfans.trime.ime.candidates.popup.PopupCandidatesMode
+ import com.osfans.trime.ime.composition.PreeditDelegate
+@@ -63,7 +67,9 @@ import splitties.views.dsl.core.imageView
+ import splitties.views.dsl.core.matchParent
+ import splitties.views.dsl.core.view
+ import splitties.views.dsl.core.wrapContent
++import splitties.systemservices.inputMethodManager
+ import splitties.views.imageDrawable
++import splitties.views.imageResource
+ 
+ /**
+  * Successor of the old InputRoot
+@@ -93,12 +99,54 @@ class InputView(
+             setOnClickListener(placeholderListener)
+         }
+ 
++    // Bottom bar (MIUI style): left switches IME (long-press opens
++    // settings), right opens the clipboard / common-phrases panel.
++    private val bottomLeftButton =
++        imageView {
++            imageResource = R.drawable.ic_bottom_keyboard_outline
++            scaleType = ImageView.ScaleType.CENTER
++            contentDescription = "切换输入法"
++            setOnClickListener { inputMethodManager.showInputMethodPicker() }
++            setOnLongClickListener {
++                AppUtils.launchMainActivity(service)
++                true
++            }
++        }
++
++    private val bottomRightButton =
++        imageView {
++            imageResource = R.drawable.ic_bottom_clipboard_outline
++            scaleType = ImageView.ScaleType.CENTER
++            contentDescription = "剪贴板"
++            setOnClickListener { windowManager.attachWindow(ClipboardWindow(di)) }
++        }
++
+     private val bottomPaddingSpace =
+-        view(::View) {
++        view(::FrameLayout) {
+             isFocusable = false
+-            setOnClickListener(placeholderListener)
++            addView(
++                bottomLeftButton,
++                FrameLayout.LayoutParams(dp(56), dp(42)).apply {
++                    gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL
++                    marginStart = dp(16)
++                },
++            )
++            addView(
++                bottomRightButton,
++                FrameLayout.LayoutParams(dp(56), dp(42)).apply {
++                    gravity = android.view.Gravity.END or android.view.Gravity.CENTER_VERTICAL
++                    marginEnd = dp(16)
++                },
++            )
+         }
+ 
++    private fun refreshBottomBarColors() {
++        val tint = runCatching { scope.color("toolbar_icon_color") }
++            .getOrDefault(scope.colors.candidateTextColor)
++        bottomLeftButton.imageTintList = android.content.res.ColorStateList.valueOf(tint)
++        bottomRightButton.imageTintList = android.content.res.ColorStateList.valueOf(tint)
++    }
++
+     private val updateWindowViewHeightJob: Job
+ 
+     override val di = DI {
+@@ -173,6 +221,7 @@ class InputView(
+         inputBar.refreshColors()
+         preedit.refreshColors()
+         windowManager.refreshColors()
++        refreshBottomBarColors()
+     }
+ 
+     init {
+@@ -273,8 +322,9 @@ class InputView(
+ 
+     private fun updateKeyboardSize() {
+         bottomPaddingSpace.updateLayoutParams {
+-            height = keyboardBottomPaddingPx
++            height = dp(42) + keyboardBottomPaddingPx
+         }
++        refreshBottomBarColors()
+         val sidePadding = keyboardSidePaddingPx
+         val unset = LayoutParams.UNSET
+         if (sidePadding == 0) {
