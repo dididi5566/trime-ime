@@ -44,36 +44,101 @@ object UpdateManager {
 
     private var checkedThisProcess = false
 
+    /** 已下载好、等用户授权「安装未知应用」后回来自动安装的 APK。 */
+    private var pendingInstall: File? = null
+
+    /** 更新说明里不许出现的词，弹窗展示前清掉。 */
+    private fun cleanNotes(notes: String): String =
+        notes.replace("搜狗小米版", "小米版").replace("搜狗", "").trim()
+
+    /** 从授权页回来时调用：已授权就直接打开系统安装器。 */
+    fun onResume(activity: Activity) {
+        val apk = pendingInstall ?: return
+        if (activity.isFinishing || activity.isDestroyed) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            activity.packageManager.canRequestPackageInstalls()
+        ) {
+            installApk(activity, apk)
+        }
+    }
+
     /**
      * 打开应用时调用。先做配置热更新，再查 APK 新版。
      * [redeploy] 在配置有变化时回调，用于重新部署词库。
      */
     fun checkOnLaunch(activity: Activity, scope: CoroutineScope, redeploy: Runnable) {
-        if (checkedThisProcess) return
-        checkedThisProcess = true
+        // 打开主界面立即检查并显示状态，不再等全部下完才弹窗。
+        // 配置热更新并行静默进行，不挡版本检查。
         scope.launch(Dispatchers.IO) {
-            val configChanged = runCatching { hotUpdateConfig() }
-                .onFailure { Timber.w(it, "config hot update failed") }
-                .getOrDefault(false)
-            if (configChanged) {
-                withContext(Dispatchers.Main) { redeploy.run() }
+            val changed = runCatching { hotUpdateConfig() }.getOrDefault(false)
+            if (changed) withContext(Dispatchers.Main) { redeploy.run() }
+        }
+        checkNow(activity, scope)
+    }
+
+    /** 手动/打开时检查：立刻弹窗显示 检查中→下载进度→点安装。 */
+    fun checkNow(activity: Activity, scope: CoroutineScope) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        // 「安装」按钮必须在弹窗创建时就带上：AlertDialog 显示后再
+        // setButton 加的按钮不会出现在界面上（v17 弹窗只有「关闭」的根源）。
+        // 下载没好之前先禁用，下好再启用。
+        var readyApk: File? = null
+        val dialog = AlertDialog.Builder(activity)
+            .setTitle("检查更新")
+            .setMessage("正在检查新版本…（当前 v$currentRelease）")
+            .setPositiveButton("安装") { _, _ ->
+                readyApk?.let { installApk(activity, it) }
             }
+            .setNegativeButton("关闭", null)
+            .setCancelable(true)
+            .show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = false
+        scope.launch(Dispatchers.IO) {
             val release = runCatching { fetchLatestRelease() }
-                .onFailure { Timber.w(it, "release check failed") }
-                .getOrNull() ?: return@launch
-            if (release.number > currentRelease) {
-                // 后台静默预下载好，只剩点一次安装
-                val apk = runCatching { predownload(activity, release) }
-                    .onFailure { Timber.w(it, "apk predownload failed") }
-                    .getOrNull()
+                .onFailure { Timber.w(it, "release check failed") }.getOrNull()
+            if (release == null) {
                 withContext(Dispatchers.Main) {
                     if (!activity.isFinishing && !activity.isDestroyed) {
-                        if (apk != null) {
-                            showInstallDialog(activity, release, apk)
-                        } else {
-                            showUpdateDialog(activity, scope, release)
+                        dialog.setMessage("检查失败，网络连不上 GitHub。稍后再点右上角菜单「检查更新」重试。")
+                    }
+                }
+                return@launch
+            }
+            if (release.number <= currentRelease) {
+                withContext(Dispatchers.Main) {
+                    if (!activity.isFinishing && !activity.isDestroyed) {
+                        dialog.setMessage("已是最新版 v$currentRelease，不用更新。")
+                    }
+                }
+                return@launch
+            }
+            withContext(Dispatchers.Main) {
+                if (!activity.isFinishing && !activity.isDestroyed) {
+                    dialog.setTitle("有新版本 ${release.tag}")
+                    dialog.setMessage("正在下载… 0%")
+                }
+            }
+            val apk = runCatching {
+                val dir = File(activity.cacheDir, "updates").apply { mkdirs() }
+                val out = File(dir, "trime-ime-${release.tag}.apk")
+                if (!out.exists() || out.length() == 0L) {
+                    downloadWithFallback(release.apkUrl, out) { percent: Int ->
+                        scope.launch(Dispatchers.Main) {
+                            if (dialog.isShowing) dialog.setMessage("正在下载 ${release.tag}… $percent%")
                         }
                     }
+                }
+                out
+            }.onFailure { Timber.w(it, "apk download failed") }.getOrNull()
+            withContext(Dispatchers.Main) {
+                if (activity.isFinishing || activity.isDestroyed) return@withContext
+                if (apk == null || !apk.exists() || apk.length() == 0L) {
+                    dialog.setMessage("下载失败，检查网络后点右上角菜单「检查更新」重试。")
+                } else {
+                    readyApk = apk
+                    dialog.setTitle("新版本 ${release.tag} 已下载好")
+                    dialog.setMessage(cleanNotes(release.notes).ifBlank { "点安装即可更新。" })
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = true
                 }
             }
         }
@@ -110,7 +175,7 @@ object UpdateManager {
     private fun showInstallDialog(activity: Activity, release: Release, apk: File) {
         AlertDialog.Builder(activity)
             .setTitle("新版本 ${release.tag} 已下载好")
-            .setMessage(release.notes.ifBlank { "点安装即可更新。" })
+            .setMessage(cleanNotes(release.notes).ifBlank { "点安装即可更新。" })
             .setPositiveButton("安装") { _, _ -> installApk(activity, apk) }
             .setNegativeButton("以后再说", null)
             .show()
@@ -120,7 +185,8 @@ object UpdateManager {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             !activity.packageManager.canRequestPackageInstalls()
         ) {
-            Toast.makeText(activity, "请先允许同文安装应用", Toast.LENGTH_LONG).show()
+            pendingInstall = apk
+            Toast.makeText(activity, "请允许同文安装应用，允许后回来自动安装", Toast.LENGTH_LONG).show()
             activity.startActivity(
                 Intent(
                     Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
@@ -129,6 +195,7 @@ object UpdateManager {
             )
             return
         }
+        pendingInstall = null
         val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", apk)
         activity.startActivity(
             Intent(Intent.ACTION_VIEW).apply {
@@ -147,13 +214,13 @@ object UpdateManager {
         val prefs = context.getSharedPreferences("update", Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         if (now - prefs.getLong("last_check", 0) < 6 * 60 * 60 * 1000L) return
-        prefs.edit().putLong("last_check", now).apply()
         scope.launch(Dispatchers.IO) {
             val changed = runCatching { hotUpdateConfig() }
                 .onFailure { Timber.w(it, "silent config update failed") }
                 .getOrDefault(false)
             if (changed) withContext(Dispatchers.Main) { redeploy.run() }
             val release = runCatching { fetchLatestRelease() }.getOrNull() ?: return@launch
+            prefs.edit().putLong("last_check", System.currentTimeMillis()).apply()
             if (release.number > currentRelease) {
                 runCatching { predownload(context, release) }
                     .onFailure { Timber.w(it, "silent predownload failed") }
@@ -164,7 +231,7 @@ object UpdateManager {
     private fun showUpdateDialog(activity: Activity, scope: CoroutineScope, release: Release) {
         AlertDialog.Builder(activity)
             .setTitle("有新版本 ${release.tag}")
-            .setMessage(release.notes.ifBlank { "点立刻更新，在应用内下载并安装。" })
+            .setMessage(cleanNotes(release.notes).ifBlank { "点立刻更新，在应用内下载并安装。" })
             .setPositiveButton("立刻更新") { _, _ -> downloadAndInstall(activity, scope, release) }
             .setNegativeButton("以后再说", null)
             .show()
@@ -269,17 +336,34 @@ object UpdateManager {
 
     private fun open(url: String): HttpURLConnection =
         (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 15_000
-            readTimeout = 60_000
+            connectTimeout = 8_000
+            readTimeout = 20_000
             setRequestProperty("User-Agent", "trime-ime-updater")
             setRequestProperty("Accept", "application/vnd.github+json")
         }
 
-    private fun httpGetText(url: String): String =
-        open(url).inputStream.bufferedReader().use { it.readText() }
+    private fun withMirrors(url: String): List<String> =
+        listOf(url, "https://gh-proxy.com/$url", "https://ghproxy.net/$url")
 
-    private fun httpGetBytes(url: String): ByteArray =
-        open(url).inputStream.use { it.readBytes() }
+    private fun httpGetText(url: String): String {
+        var last: Exception? = null
+        for (candidate in withMirrors(url)) {
+            try {
+                return open(candidate).inputStream.bufferedReader().use { it.readText() }
+            } catch (e: Exception) { last = e }
+        }
+        throw last ?: IllegalStateException("fetch failed")
+    }
+
+    private fun httpGetBytes(url: String): ByteArray {
+        var last: Exception? = null
+        for (candidate in withMirrors(url)) {
+            try {
+                return open(candidate).inputStream.use { it.readBytes() }
+            } catch (e: Exception) { last = e }
+        }
+        throw last ?: IllegalStateException("fetch failed")
+    }
 
     /** 直连 GitHub 失败时走镜像前缀重试。 */
     private fun downloadWithFallback(url: String, out: File, onProgress: java.util.function.IntConsumer) {

@@ -85,7 +85,7 @@ object VoiceInput {
     /** 松手：结束录音并定稿上屏。 */
     fun stop() { holding = false }
 
-    /** 按住说话时手指移动：上滑超过阈值取消输入（搜狗小米版同款）。 */
+    /** 按住说话时手指移动：上滑超过阈值取消输入（小米版同款）。 */
     fun onTouchMove(y: Float, density: Float) {
         if (!holding || cancelled) return
         val base = touchBaseY
@@ -228,48 +228,62 @@ object VoiceInput {
     }
 
     /**
-     * 声纹：中心青色竖条随音量起伏，向两侧渐成蓝紫虚线点
-     * （照搜狗小米版语音面板图2 量色：中心 #37C5ED，左蓝右紫）。
+     * 声纹：中心青色竖条随音量起伏，向两侧渐成蓝紫虚线点。
+     * 优美感来自三件事：音量先经攻/释平滑（涨得快、落得慢，像呼吸），
+     * 条高乘高斯包络（中心高、两边自然收细成虚线），每帧按真实时间
+     * 插值并叠一层向外扩散的微波纹，竖条连续过渡、不跳变。
      */
     class WaveView(context: Context) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
-        private val levels = FloatArray(15)
+        private val bars = 25
+        private var smoothAmp = 0f
+        private var lastFrameNs = 0L
         override fun onDraw(canvas: Canvas) {
             val d = resources.displayMetrics.density
             val cy = height / 2f
             val span = width * 0.80f
             val x0 = (width - span) / 2f
-            // 两侧虚线点：左蓝 -> 中青 -> 右紫
+            val nowNs = System.nanoTime()
+            val dtMs = if (lastFrameNs == 0L) 16f else ((nowNs - lastFrameNs) / 1_000_000f).coerceIn(1f, 50f)
+            lastFrameNs = nowNs
+            // 音量平滑：攻击快、释放慢，指数缓动
+            val target = amplitude.coerceIn(0f, 1f)
+            val tau = if (target > smoothAmp) 55f else 230f
+            smoothAmp += (target - smoothAmp) * (1f - kotlin.math.exp(-dtMs / tau))
+            val level = 0.05f + 0.95f * smoothAmp
+            // 两侧虚线点：左蓝 -> 中青 -> 右紫，靠近中心渐隐让给竖条
             paint.style = Paint.Style.FILL
-            val dots = 64
+            val dots = 72
             for (i in 0..dots) {
                 val t = i.toFloat() / dots
-                val x = x0 + span * t
                 val dist = kotlin.math.abs(t - 0.5f) * 2f
-                if (dist < 0.16f) continue
+                if (dist < 0.20f) continue
                 paint.color = when {
                     t < 0.5f -> blend(0xFF3E8BFD.toInt(), 0xFF37C5ED.toInt(), t * 2f)
                     else -> blend(0xFF37C5ED.toInt(), 0xFFB04FD8.toInt(), (t - 0.5f) * 2f)
                 }
-                canvas.drawCircle(x, cy, 1.6f * d, paint)
+                canvas.drawCircle(x0 + span * t, cy, 1.5f * d, paint)
             }
-            // 中心竖条
+            // 中心竖条：高斯包络 + 向外扩散微波纹
             paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 3f * d
-            paint.color = 0xFF2FB9E8.toInt()
-            val barSpan = span * 0.17f
-            val gap = barSpan / levels.size
-            val hist = synchronized(levelHistory) { levelHistory.copyOf() }
-            for (i in levels.indices) {
-                val center = 1f - kotlin.math.abs(i - levels.size / 2f) / (levels.size / 2f)
-                // 条高 = 真实音量历史（中心加权），不是固定动画
-                val target = (0.06f + hist[i] * (0.35f + 0.65f * center)).coerceIn(0.06f, 1f)
-                levels[i] += (target - levels[i]) * 0.65f
-                val h = maxOf(levels[i] * height * 0.42f, 2.5f * d)
-                val x = width / 2f - barSpan / 2f + gap * i + gap / 2f
+            paint.strokeWidth = 2.0f * d
+            val barSpan = span * 0.30f
+            val gap = barSpan / bars
+            val sigma = bars * 0.30f
+            val phase = nowNs / 1_000_000f * 0.005f
+            for (i in 0 until bars) {
+                val off = i - (bars - 1) / 2f
+                val envelope = kotlin.math.exp(-(off * off) / (2f * sigma * sigma))
+                val ripple = 0.86f + 0.14f * kotlin.math.sin(phase - kotlin.math.abs(off) * 0.45f)
+                val h = maxOf(level * envelope * ripple * height * 0.40f, 1.5f * d)
+                paint.color = when {
+                    off < 0 -> blend(0xFF37C5ED.toInt(), 0xFF3E8BFD.toInt(), -off / (bars / 2f) * 0.55f)
+                    else -> blend(0xFF37C5ED.toInt(), 0xFF9B5DE5.toInt(), off / (bars / 2f) * 0.55f)
+                }
+                val x = width / 2f + off * gap
                 canvas.drawLine(x, cy - h, x, cy + h, paint)
             }
-            postInvalidateDelayed(50)
+            postInvalidateOnAnimation()
         }
         private fun blend(a: Int, b: Int, t: Float): Int {
             fun ch(c: Int, shift: Int) = (c shr shift) and 0xFF
@@ -281,7 +295,7 @@ object VoiceInput {
     }
 
     /**
-     * 语音面板（照搜狗小米版图2）：整个键盘区被白色圆角面板替代，
+     * 语音面板（照小米版图2）：整个键盘区被白色圆角面板替代，
      * 顶部居中「倾听中...」，中间细声纹，下方音量提示与「上滑取消输入」，
      * 底部左右图标栏保留（面板不盖到底）；识别文字只在输入框实时出，不在面板重复。
      */
@@ -369,12 +383,16 @@ object VoiceInput {
             val recorder = AudioRecord(
                 MediaRecorder.AudioSource.MIC, rate,
                 AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
-                maxOf(minBuf, rate),
+                maxOf(minBuf, rate * 4),
             )
             val buf = ShortArray(1600)
             recorder.startRecording()
             var lastDecodeAt = 0L
-            var lastText = ""
+            val lastTextRef = java.util.concurrent.atomic.AtomicReference("")
+            // 增量解码放独立线程：录音线程只管收音，解码再慢也不丢音频，
+            // 定稿用的是完整无缺口的整段音频，与最初版本一致。
+            val decodeExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+            val decoding = java.util.concurrent.atomic.AtomicBoolean(false)
             while (holding) {
                 val n = recorder.read(buf, 0, buf.size)
                 if (n > 0) {
@@ -398,23 +416,31 @@ object VoiceInput {
                 }
                 val now = System.currentTimeMillis()
                 val size = synchronized(samples) { samples.size }
-                if (now - lastDecodeAt > 600 && size > rate / 2) {
+                if (now - lastDecodeAt > 600 && size > rate / 2 && !decoding.get()) {
                     lastDecodeAt = now
+                    decoding.set(true)
                     val audio = synchronized(samples) { samples.toFloatArray() }
-                    val text = runCatching { recognize(model, tokens, audio) }.getOrDefault("")
-                    if (text.isNotEmpty() && text != lastText && !cancelled) {
-                        lastText = text
-                        mainHandler.post {
-                            service.currentInputConnection?.setComposingText(text, 1)
+                    decodeExecutor.execute {
+                        val text = runCatching { recognize(model, tokens, audio) }.getOrDefault("")
+                        decoding.set(false)
+                        if (text.isNotEmpty() && text != lastTextRef.get() && !cancelled && holding) {
+                            lastTextRef.set(text)
+                            mainHandler.post {
+                                if (holding && !cancelled) {
+                                    service.currentInputConnection?.setComposingText(text, 1)
+                                }
+                            }
                         }
                     }
                 }
             }
             recorder.stop(); recorder.release()
+            decodeExecutor.shutdownNow()
+            // 定稿：整段完整音频一次解码（同最初版本参数），不用增量预览结果
             val audio = synchronized(samples) { samples.toFloatArray() }
             val text = if (audio.size >= rate / 4)
-                runCatching { recognize(model, tokens, audio) }.getOrDefault(lastText)
-            else lastText
+                runCatching { recognize(model, tokens, audio) }.getOrDefault(lastTextRef.get())
+            else lastTextRef.get()
             mainHandler.post {
                 hideOverlay()
                 val ic = service.currentInputConnection
