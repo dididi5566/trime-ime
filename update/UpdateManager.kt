@@ -48,7 +48,7 @@ object UpdateManager {
      * 打开应用时调用。先做配置热更新，再查 APK 新版。
      * [redeploy] 在配置有变化时回调，用于重新部署词库。
      */
-    fun checkOnLaunch(activity: Activity, scope: CoroutineScope, redeploy: () -> Unit) {
+    fun checkOnLaunch(activity: Activity, scope: CoroutineScope, redeploy: Runnable) {
         if (checkedThisProcess) return
         checkedThisProcess = true
         scope.launch(Dispatchers.IO) {
@@ -56,18 +56,23 @@ object UpdateManager {
                 .onFailure { Timber.w(it, "config hot update failed") }
                 .getOrDefault(false)
             if (configChanged) {
-                withContext(Dispatchers.Main) {
-                    redeploy()
-                    Toast.makeText(activity, "配置已更新", Toast.LENGTH_SHORT).show()
-                }
+                withContext(Dispatchers.Main) { redeploy.run() }
             }
             val release = runCatching { fetchLatestRelease() }
                 .onFailure { Timber.w(it, "release check failed") }
                 .getOrNull() ?: return@launch
             if (release.number > currentRelease) {
+                // 后台静默预下载好，只剩点一次安装
+                val apk = runCatching { predownload(activity, release) }
+                    .onFailure { Timber.w(it, "apk predownload failed") }
+                    .getOrNull()
                 withContext(Dispatchers.Main) {
                     if (!activity.isFinishing && !activity.isDestroyed) {
-                        showUpdateDialog(activity, scope, release)
+                        if (apk != null) {
+                            showInstallDialog(activity, release, apk)
+                        } else {
+                            showUpdateDialog(activity, scope, release)
+                        }
                     }
                 }
             }
@@ -91,6 +96,69 @@ object UpdateManager {
         }
         val url = apkUrl ?: return null
         return Release(number, tag, json.optString("body"), url)
+    }
+
+    private fun predownload(context: Context, release: Release): File {
+        val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+        val out = File(dir, "trime-ime-${release.tag}.apk")
+        if (!out.exists() || out.length() == 0L) {
+            downloadWithFallback(release.apkUrl, out) { }
+        }
+        return out
+    }
+
+    private fun showInstallDialog(activity: Activity, release: Release, apk: File) {
+        AlertDialog.Builder(activity)
+            .setTitle("新版本 ${release.tag} 已下载好")
+            .setMessage(release.notes.ifBlank { "点安装即可更新。" })
+            .setPositiveButton("安装") { _, _ -> installApk(activity, apk) }
+            .setNegativeButton("以后再说", null)
+            .show()
+    }
+
+    private fun installApk(activity: Activity, apk: File) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            !activity.packageManager.canRequestPackageInstalls()
+        ) {
+            Toast.makeText(activity, "请先允许同文安装应用", Toast.LENGTH_LONG).show()
+            activity.startActivity(
+                Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:${activity.packageName}"),
+                ),
+            )
+            return
+        }
+        val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", apk)
+        activity.startActivity(
+            Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+        )
+    }
+
+    /**
+     * 输入法服务启动时静默检查：配置热更新自动生效，APK 后台预下载。
+     * 不弹窗、不打扰；6 小时最多查一次。
+     */
+    fun checkSilent(context: Context, scope: CoroutineScope, redeploy: Runnable) {
+        val prefs = context.getSharedPreferences("update", Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        if (now - prefs.getLong("last_check", 0) < 6 * 60 * 60 * 1000L) return
+        prefs.edit().putLong("last_check", now).apply()
+        scope.launch(Dispatchers.IO) {
+            val changed = runCatching { hotUpdateConfig() }
+                .onFailure { Timber.w(it, "silent config update failed") }
+                .getOrDefault(false)
+            if (changed) withContext(Dispatchers.Main) { redeploy.run() }
+            val release = runCatching { fetchLatestRelease() }.getOrNull() ?: return@launch
+            if (release.number > currentRelease) {
+                runCatching { predownload(context, release) }
+                    .onFailure { Timber.w(it, "silent predownload failed") }
+            }
+        }
     }
 
     private fun showUpdateDialog(activity: Activity, scope: CoroutineScope, release: Release) {
@@ -124,7 +192,7 @@ object UpdateManager {
             val apk = runCatching {
                 val dir = File(activity.cacheDir, "updates").apply { mkdirs() }
                 val out = File(dir, "trime-ime-${release.tag}.apk")
-                downloadWithFallback(release.apkUrl, out) { percent ->
+                downloadWithFallback(release.apkUrl, out) { percent: Int ->
                     scope.launch(Dispatchers.Main) {
                         progress.setMessage("$percent%")
                     }
@@ -214,7 +282,7 @@ object UpdateManager {
         open(url).inputStream.use { it.readBytes() }
 
     /** 直连 GitHub 失败时走镜像前缀重试。 */
-    private fun downloadWithFallback(url: String, out: File, onProgress: (Int) -> Unit) {
+    private fun downloadWithFallback(url: String, out: File, onProgress: java.util.function.IntConsumer) {
         val candidates = listOf(url, "https://gh-proxy.com/$url", "https://ghproxy.net/$url")
         var lastError: Exception? = null
         for (candidate in candidates) {
@@ -229,7 +297,7 @@ object UpdateManager {
         throw lastError ?: IllegalStateException("download failed")
     }
 
-    private fun download(url: String, out: File, onProgress: (Int) -> Unit) {
+    private fun download(url: String, out: File, onProgress: java.util.function.IntConsumer) {
         val conn = open(url)
         conn.readTimeout = 120_000
         val total = conn.contentLengthLong
@@ -247,7 +315,7 @@ object UpdateManager {
                         val percent = (done * 100 / total).toInt()
                         if (percent != lastPercent) {
                             lastPercent = percent
-                            onProgress(percent)
+                            onProgress.accept(percent)
                         }
                     }
                 }

@@ -223,6 +223,29 @@ index 92ea752..9a1603a 100644
          val sidePadding = keyboardSidePaddingPx
          val unset = LayoutParams.UNSET
          if (sidePadding == 0) {
+diff --git a/app/src/main/java/com/osfans/trime/ime/core/TrimeInputMethodService.kt b/app/src/main/java/com/osfans/trime/ime/core/TrimeInputMethodService.kt
+index d2e71bf..bc5be3b 100644
+--- a/app/src/main/java/com/osfans/trime/ime/core/TrimeInputMethodService.kt
++++ b/app/src/main/java/com/osfans/trime/ime/core/TrimeInputMethodService.kt
+@@ -50,6 +50,8 @@ import com.osfans.trime.data.theme.ThemeScope
+ import com.osfans.trime.ime.composition.CandidatesView
+ import com.osfans.trime.ime.keyboard.InputFeedbackManager
+ import com.osfans.trime.receiver.RimeIntentReceiver
++import com.osfans.trime.daemon.launchOnReady
++import com.osfans.trime.util.UpdateManager
+ import com.osfans.trime.util.any
+ import com.osfans.trime.util.findSectionFrom
+ import com.osfans.trime.util.forceShowSelf
+@@ -202,6 +204,9 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
+                 ColorManager.addOnChangedListener(onColorChangeListener)
+             }
+         }
++        UpdateManager.checkSilent(this, lifecycleScope) {
++            rime.launchOnReady { it.deploy() }
++        }
+         InputFeedbackManager.init(this)
+         registerReceiver()
+         super.onCreate()
 diff --git a/app/src/main/java/com/osfans/trime/ui/main/MainActivity.kt b/app/src/main/java/com/osfans/trime/ui/main/MainActivity.kt
 index b67148c..681c140 100644
 --- a/app/src/main/java/com/osfans/trime/ui/main/MainActivity.kt

@@ -1,0 +1,25 @@
+# 万象拼音本地定制（2026-12-22核对时补建，原 armassets 里没有此文件）
+#
+# 模糊音：默认全部关闭（与搜狗默认一致），定义在 wanxiang_algebra.yaml 末尾
+# （模糊音_nl / _ry / _hf / _rl / _kg / _en_eng / _in_ing / _c_ch / _z_zh / _s_sh）。
+# 要开哪组，就把下面对应行取消注释，重新部署即可；不要直接改 wanxiang.schema.yaml。
+# 注意：本文件 patch 会整体替换 speller/algebra，所以全拼+26jian 两行不能删。
+# 26jian 是恒等映射（26键全键盘），与原 schema 只有全拼时行为一致。
+patch:
+  speller/algebra:
+    __patch:
+      #- wanxiang_algebra:/模糊音_nl      # n/l 不分
+      #- wanxiang_algebra:/模糊音_ry      # r/y 不分
+      #- wanxiang_algebra:/模糊音_hf      # h/f 不分
+      #- wanxiang_algebra:/模糊音_rl      # r/l 不分
+      #- wanxiang_algebra:/模糊音_kg      # k/g 不分
+      #- wanxiang_algebra:/模糊音_en_eng  # en/eng 不分
+      #- wanxiang_algebra:/模糊音_in_ing  # in/ing 不分
+      #- wanxiang_algebra:/模糊音_c_ch    # c/ch 不分
+      #- wanxiang_algebra:/模糊音_z_zh    # z/zh 不分
+      #- wanxiang_algebra:/模糊音_s_sh    # s/sh 不分
+      - wanxiang_algebra:/base/全拼
+      - wanxiang_algebra:/26jian
+
+  # 候选数量（与 default.yaml 的 menu/page_size 一致，万象上限6，7890留给声调）
+  menu/page_size: 6

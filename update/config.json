@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "files": [
     {
       "source": "theme/trime-custom.trime.yaml",
@@ -50,6 +50,31 @@
       "source": "icons/chevron.png",
       "target": "backgrounds/icons/chevron.png",
       "sha256": "24894166b0f38f271eed63646cb87eda84f0fad6d5b71a5d80220c35eed3fac6"
+    },
+    {
+      "source": "config/wanxiang.custom.yaml",
+      "target": "wanxiang.custom.yaml",
+      "sha256": "94e043291f7ae63f1a87fc3a97b80a4028b0ceb201ce21b8af972ef735425870"
+    },
+    {
+      "source": "config/default.custom.yaml",
+      "target": "default.custom.yaml",
+      "sha256": "c77630461def7eda84a019d2312f548776f1bd9a312f26781a5ca3de8d80c2e4"
+    },
+    {
+      "source": "config/key_bindings.yaml",
+      "target": "key_bindings.yaml",
+      "sha256": "5c484257cccbab899bc874dfeb9257ce7190c99fee3abc33321767c8dac56af9"
+    },
+    {
+      "source": "config/punctuation.yaml",
+      "target": "punctuation.yaml",
+      "sha256": "d6f89592149098f0a2d0ed3e5c83f49adb6226cdf1d967b0bc0d293f4e5c496a"
+    },
+    {
+      "source": "config/symbols.yaml",
+      "target": "symbols.yaml",
+      "sha256": "f2d366c82120d46a4790ed37ca93b687f3c9001c555986a549ddeefb81038c55"
     }
   ]
 }
