@@ -213,7 +213,14 @@ class KeyboardScreenshotTest {
         activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         applyPhoneMetrics(activity)
         host = FrameLayout(activity)
-        host.addView(inputView, FrameLayout.LayoutParams(W, H))
+        host.setBackgroundColor(0xFFEEEFF3.toInt())
+        // 输入法窗口高度=内容高，顶部对齐；截图底部多出的是手势条区
+        host.addView(
+            inputView,
+            FrameLayout.LayoutParams(W, android.view.ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                gravity = android.view.Gravity.TOP
+            },
+        )
         activity.setContentView(host, FrameLayout.LayoutParams(W, H))
         idle()
     }
@@ -237,6 +244,11 @@ class KeyboardScreenshotTest {
                 dest.parentFile?.mkdirs()
                 zip.getInputStream(e).use { input -> dest.outputStream().use { input.copyTo(it) } }
             }
+        }
+        // 仓库图标覆盖 APK 旧图标，改图标后截图立刻能看到
+        File("../../repo/icons").listFiles { f -> f.name.endsWith(".png") }?.forEach { src ->
+            val dest = File(DataManager.sharedDataDir, "backgrounds/icons/" + src.name)
+            dest.parentFile?.mkdirs(); src.copyTo(dest, overwrite = true)
         }
     }
 

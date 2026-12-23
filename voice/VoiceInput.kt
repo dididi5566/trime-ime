@@ -402,7 +402,7 @@ object VoiceInput {
                 gravity = Gravity.CENTER; visibility = View.INVISIBLE
             }
             val cancel = TextView(service).apply {
-                text = "上滑取消输入"; setTextColor(0xFF96969B.toInt()); textSize = 13f
+                text = "上滑取消输入"; setTextColor(0xFF96969B.toInt()); textSize = 15f
                 gravity = Gravity.CENTER
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,

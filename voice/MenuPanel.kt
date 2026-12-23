@@ -742,14 +742,9 @@ object TranslateBar {
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         }
         pill.addView(textView)
-        pill.addView(TextView(service).apply {
-            text = "⌫"; textSize = 17f; setTextColor(0xFF8E8E93.toInt())
-            setPadding(dp(8f), dp(4f), dp(2f), dp(4f))
-            setOnClickListener { handleBackspace() }
-        })
         root.addView(pill)
         root.addView(TextView(service).apply {
-            text = "取消"; textSize = 17f; setTextColor(0xFF333338.toInt())
+            text = "取消"; textSize = 15f; setTextColor(0xFF333338.toInt())
             setPadding(dp(14f), dp(6f), dp(2f), dp(6f))
             setOnClickListener { dismiss() }
         })

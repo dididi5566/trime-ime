@@ -77,7 +77,7 @@ window: # 候选悬浮窗（旧 style/window+layout 已废弃，迁移到顶层 
   foreground: { label_font_size: 16, text_font_size: 20, comment_font_size: 12 } #序号16不抢候选字20
 
 style:
-  keyboard_height: 250 #锁定键盘高度，避免切换时键盘高度变化而造成闪烁
+  keyboard_height: 238 #锁定键盘高度，避免切换时键盘高度变化而造成闪烁
   keyboard_height_land: 200 #锁定横屏下键盘高度，避免切换时键盘高度变化而造成闪烁
   keyboard_padding: 15 #竖屏模式下，屏幕左右两侧与键盘的距离（曲面屏减少误触）
   keyboard_padding_left: 15 #竖屏屏模式下，左手键盘布局，屏幕左侧与键盘的距离
@@ -91,7 +91,7 @@ style:
   # 候选区
   ## 候选
   # 高亮由Rime highlightedIndex自动驱动，源码无candidate_use_cursor字段（已删）
-  candidate_view_height: 50 #候选区高度（截图工具栏行129px≈50dp，与工具栏同高不跳）（栏总高=此值+comment_height）
+  candidate_view_height: 54 #候选区高度（截图工具栏行129px≈50dp，与工具栏同高不跳）（栏总高=此值+comment_height）
   candidate_padding: 8 #候选项内边距
   candidate_spacing: 4 #候选间距
   candidate_corner_radius: 8 #高亮候选圆角（与按键圆角7同档，药丸感照原版）
@@ -3371,7 +3371,7 @@ preset_keyboards:
     ascii_mode: 0
     horizontal_gap: 4 #按键水平间距（原版间隙13px）
     vertical_gap: 9 #按键行距（原版行间33px，键高112px）
-    key_symbol_offset_x: 9
+    key_symbol_offset_x: 0
     key_hint_offset_x: 0
     key_hint_offset_y: -0.5
     key_press_offset_x: 2
@@ -3444,7 +3444,7 @@ preset_keyboards:
       - { click: 'l', label_symbol: '?', long_click: ";", __include: styl/key}
       # 第 3 行
       #- { click: Shift_L, composing: split_word, width: 14.2, key_back_color: off_key_back_color }   
-      - { click: Shift_L, label_symbol: ' ', long_click: Shift_L, double_click: Shift_Lock, width: 14.2, key_back_color: off_key_back_color }
+      - { click: Shift_L, composing: split_word, label_symbol: ' ', long_click: Shift_L, double_click: Shift_Lock, width: 14.2, key_back_color: off_key_back_color }
       - { click: 'z', label_symbol: '(',long_click: 'rev', __include: styl/key }
       - { click: 'x', label_symbol: ')', long_click: cut, __include: styl/key }
       - { click: 'c', label_symbol: '-', long_click: copy, __include: styl/key }
@@ -4013,7 +4013,7 @@ preset_keyboards:
       - { click: 1, width: 20 }
       - { click: 2, width: 20 }
       - { click: 3, width: 20 }
-      - { click: BackSpace, width: 15, key_back_color: off_key_back_color, __include: styl/off_key }
+      - { click: BS, width: 15, key_back_color: off_key_back_color, __include: styl/off_key }
       - { click: '/', width: 15, key_back_color: off_key_back_color, __include: styl/off_key }
       - { click: 4, width: 20 }
       - { click: 5, width: 20 }
@@ -4029,7 +4029,7 @@ preset_keyboards:
       - { click: Keyboard_symbols, label: 符, width: 15, key_back_color: off_key_back_color, __include: styl/off_key }
       - { click: Back, label: 返回, width: 20, key_back_color: off_key_back_color, __include: styl/off_key }
       - { click: 0, width: 20 }
-      - { click: space, label: ' ', width: 20, key_back_color: off_key_back_color, __include: styl/off_key }
+      - { click: space, label: '⎵', width: 20, key_back_color: off_key_back_color, __include: styl/off_key }
       - { click: Return, width: 15, key_back_color: off_key_back_color, __include: styl/off_key }
 
   14number: # 显式展开（原 __patch 列表源码 DSL 不支持，会触发回退）
@@ -4614,7 +4614,7 @@ preset_keys:
   # 自定义按键
   BS: { label: 'img@icons/backspace.png', repeatable: true, slide_delete: true, send: BackSpace } #长按连删+左滑删/右滑恢复
 #  select_second: { label: '.', send: . }
-  split_word: { label: "'分词", send: apostrophe }     #分词功能
+  split_word: { label: "分词", send: apostrophe }     #分词功能
   leftyi: { label: 左移, send: Control+j }
   rightyi: { label: 右移, send: Control+k }
   chongzhi: { label: 重置, send: Control+l }
