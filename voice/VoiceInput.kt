@@ -335,12 +335,15 @@ object VoiceInput {
                 val stiffness = 260f; val damping = 26f
                 val accel = (target - heights[i]) * stiffness - velocity[i] * damping
                 velocity[i] += accel * dt
-                heights[i] = (heights[i] + velocity[i] * dt).coerceAtLeast(dotHalf * 0.6f)
+                heights[i] = (heights[i] + velocity[i] * dt).coerceAtLeast(dotHalf) //弱段落回点不塌陷
                 paint.color = barColors[i]
                 val x = x0 + span * t
                 canvas.drawLine(x, cy - heights[i], x, cy + heights[i], paint)
             }
-            postInvalidateOnAnimation()
+            // 静音且波形已落回点就停帧，别空转刷屏耗电；有声时 bandLevels 非零会再触发绘制
+            val active = bandLevels.any { it > 0.01f } ||
+                heights.any { it > dotHalf * 1.5f }
+            if (active) postInvalidateOnAnimation()
         }
         // 每根线的颜色只跟位置有关，预计算，别每帧现算。
         private val barColors = IntArray(count) { i ->
@@ -400,7 +403,7 @@ object VoiceInput {
             val vol = TextView(service).apply {
                 // 截图里这行明显比标题小一圈（字高约标题的 55%），约 9sp 浅灰。
                 text = "请提高说话音量..."; setTextColor(colors.hint); textSize = 9f
-                gravity = Gravity.CENTER; visibility = View.INVISIBLE
+                gravity = Gravity.CENTER; visibility = View.VISIBLE //静音默认就显示请提高音量
             }
             val cancel = TextView(service).apply {
                 text = "上滑取消输入"; setTextColor(colors.sub); textSize = 15f
@@ -428,7 +431,7 @@ object VoiceInput {
                         }
                     }
                     MotionEvent.ACTION_UP -> if (swipeCancel) cancel() else stop()
-                    MotionEvent.ACTION_CANCEL -> stop()
+                    MotionEvent.ACTION_CANCEL -> cancel() //系统取消手势按取消处理，不上屏
                 }
                 true
             }
@@ -479,6 +482,9 @@ object VoiceInput {
         if (holding) return
         holding = true
         cancelled = false
+        volumeHintLow = true //静音默认提示，每次录音重置状态
+        amplitude = 0f
+        bandLevels = FloatArray(57)
         touchBaseY = null
         showOverlay(service)
         thread {

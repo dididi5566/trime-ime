@@ -358,6 +358,27 @@ class KeyboardScreenshotTest {
         shot("10-voice-speaking")
         VoiceInput.dismissForFinish()
 
+        // v25 扩覆盖：英文/9键/符号子页/编辑键盘/菜单下半屏
+        inputView.switchKeyboard("letter")
+        shot("16-english")
+        inputView.switchKeyboard("9jian")
+        shot("17-t9")
+        inputView.switchKeyboard("sym_mi_cn")
+        shot("18-symbol-cn")
+        inputView.switchKeyboard("sym_mi_en")
+        shot("19-symbol-en")
+        inputView.switchKeyboard("sym_mi_url")
+        shot("20-symbol-url")
+        inputView.switchKeyboard("edit")
+        shot("21-edit")
+        inputView.switchKeyboard("default")
+        MenuPanel.toggle(service)
+        shot("22-menu-full")
+        MenuPanel.dismiss()
+        inputView.showClipboard(0)
+        waitAsync()
+        shot("23-clipboard")
+
         // 深色模式：主键盘/菜单/翻译/常用语/符号面板都要是深色
         switchToDark()
         inputView.switchKeyboard("default")
@@ -377,5 +398,14 @@ class KeyboardScreenshotTest {
 
         inputView.switchKeyboard("sym_mi_common")
         shot("15-dark-symbol")
+        inputView.switchKeyboard("number")
+        shot("24-dark-number")
+        KeyboardSelectPanel.toggle(service)
+        shot("25-dark-keyboard-select")
+        KeyboardSelectPanel.dismiss()
+        inputView.switchKeyboard("default")
+        VoiceInput.showOverlay(service)
+        shot("26-dark-voice")
+        VoiceInput.dismissForFinish()
     }
 }

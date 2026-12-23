@@ -454,8 +454,14 @@ object MenuPanel {
             cell.addView(MenuIconView(service, icon, colors.icon).apply {
                 layoutParams = LinearLayout.LayoutParams(dp(27f), dp(27f))
             })
+            val placeholder = label in setOf(
+                "Mara 助手", "BiuBiu神器", "跨屏输入", "游戏键盘",
+                "皮肤", "字体", "字体大小", "键盘透明度", "定制工具栏",
+            )
+            if (placeholder) cell.alpha = 0.45f
             cell.addView(TextView(service).apply {
-                text = label; textSize = 12f; gravity = Gravity.CENTER
+                text = if (placeholder) "$label·暂无" else label
+                textSize = if (placeholder) 11f else 12f; gravity = Gravity.CENTER
                 setTextColor(colors.sub)
                 setPadding(0, dp(4f), 0, 0)
             })
@@ -526,8 +532,10 @@ object MenuPanel {
                     prefs.general.inlineSuggestions.setValue(false)
                     toast(service, "隐私输入已开：剪贴板收集与建议条已关")
                 } else {
+                    prefs.clipboard.clipboardListening.setValue(true)
+                    prefs.clipboard.clipboardSuggestion.setValue(true)
                     prefs.general.inlineSuggestions.setValue(true)
-                    toast(service, "隐私输入已关")
+                    toast(service, "隐私输入已关，剪贴板收集与建议条已恢复")
                 }
             }
             "祝福语" -> { dismiss(); showBlessings(service) }
@@ -554,11 +562,11 @@ object MenuPanel {
             }
             // 皮肤=键盘样式页（主题/配色）；字体/字体大小/键盘透明度没有独立设置项，
             // 都在主题文件里定义，最接近的就是键盘样式页。
-            "皮肤", "字体", "字体大小", "键盘透明度" ->
-                { dismiss(); openSettings(service, NavigationRoute.Theme) }
+            "皮肤", "字体", "字体大小", "键盘透明度", "定制工具栏" ->
+                toast(service, "$label 暂无")
             "词库" -> { dismiss(); openSettings(service, NavigationRoute.UserDict) }
             // 音效与振动、隐藏输入工具栏（定制工具栏最接近项）都在虚拟键盘页。
-            "键盘调节", "音效与振动", "定制工具栏" ->
+            "键盘调节", "音效与振动" ->
                 { dismiss(); openSettings(service, NavigationRoute.VirtualKeyboard) }
             "设置" -> { dismiss(); openSettings(service) }
             else -> toast(service, "$label 暂无")
@@ -621,7 +629,7 @@ object KeyboardSelectPanel {
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         })
         header.addView(TextView(service).apply {
-            text = "↩"; textSize = 22f; setTextColor(colors.sub)
+            text = "↩"; textSize = 32f; setTextColor(colors.sub)
             setPadding(dp(12f), 0, 0, 0)
             setOnClickListener { dismiss() }
         })
@@ -634,8 +642,10 @@ object KeyboardSelectPanel {
             val selected = when (label) {
                 "26键英文" -> ascii || currentId == "letter"
                 "26键拼音" -> !ascii && (currentId == "default" || currentId.isEmpty())
+                "9键拼音" -> currentId in setOf("9jian", "wanxiang_t9")
                 else -> false
             }
+            val placeholder = label in setOf("半屏手写", "全屏手写", "笔画输入", "双键拼音")
             val cell = LinearLayout(service).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
                 setPadding(dp(6f), dp(10f), dp(6f), dp(10f))
@@ -643,6 +653,7 @@ object KeyboardSelectPanel {
                     width = 0; columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
                 }
                 setOnClickListener { onItem(service, label) }
+                if (placeholder) alpha = 0.45f
             }
             cell.addView(TextView(service).apply {
                 text = icon; textSize = 17f; gravity = Gravity.CENTER
@@ -657,7 +668,8 @@ object KeyboardSelectPanel {
                 setPadding(dp(8f), dp(7f), dp(8f), dp(7f))
             })
             cell.addView(TextView(service).apply {
-                text = label; textSize = 13f; gravity = Gravity.CENTER
+                text = if (placeholder) "$label·暂无" else label
+                textSize = 13f; gravity = Gravity.CENTER
                 setTextColor(colors.sub)
                 setPadding(0, dp(8f), 0, 0)
             })

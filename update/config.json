@@ -1,11 +1,11 @@
 {
-  "version": 6,
-  "min_release": 24,
+  "version": 7,
+  "min_release": 25,
   "files": [
     {
       "source": "theme/trime-custom.trime.yaml",
       "target": "trime.yaml",
-      "sha256": "418ed3abe916836605a20ec109df74a9ac4601a64c97e936e1871a343829a317"
+      "sha256": "c29c3fbed47d33d6e071844e6181939381babecc7422ddb5e8b615606e74e985"
     },
     {
       "source": "dict/custom_phrase.txt",
@@ -86,6 +86,21 @@
       "source": "config/wanxiang_t9.custom.yaml",
       "target": "wanxiang_t9.custom.yaml",
       "sha256": "85d73c4790bb3c5df41f814ce63abd66f69f2e6210d936911a2cc7b6719be45d"
+    },
+    {
+      "source": "icons/edit.png",
+      "target": "backgrounds/icons/edit.png",
+      "sha256": "34f02509085fe131dfff7c55443a3d1ebf4ce52a4b338ce4607841bb36abfbf6"
+    },
+    {
+      "source": "icons/zhong.png",
+      "target": "backgrounds/icons/zhong.png",
+      "sha256": "e625e226be806b00577a70f27a0eba5a22f4146e4579200815d4dc1ddaa5f704"
+    },
+    {
+      "source": "icons/ying.png",
+      "target": "backgrounds/icons/ying.png",
+      "sha256": "081fb720dcc421dd09a90cc56f2fed889a9283f56f060b382ac31d77d22865f5"
     }
   ]
 }
