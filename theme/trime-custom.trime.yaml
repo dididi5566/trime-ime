@@ -646,7 +646,7 @@ tool_bar:
         normal: toolbar_icon_color  #字色（原图工具栏灰106,108,113）
         font_size: 17
         padding: 13
-      action: Mode_switch
+      action: translate_bar
     - # menu_button
       background:
         highlight: 0x00
@@ -658,7 +658,7 @@ tool_bar:
         normal: toolbar_icon_color  #字色（原图工具栏灰106,108,113）
         font_size: 17
         padding: 13
-      action: Keyboard_func
+      action: keyboard_select
   #🔴表情：
     - # emoji_button
       background:
@@ -4059,6 +4059,8 @@ preset_keys:
   Theme_settings: {label: ic@palette-outline, send: SETTINGS, option: "theme"}
   Schema_settings: { label: 方案, send: MENU }
   menu_keyboard: {label: 菜单, send: FUNCTION, command: menu_keyboard}
+  translate_bar: {label: 翻译, send: FUNCTION, command: translate_bar}
+  keyboard_select: {label: 键盘选择, send: FUNCTION, command: keyboard_select}
   Keyboard_last_lock: { label: ic@keyboard-outline, send: Eisu_toggle, select: .last_lock } #直接切換到下一键盘
   Sync: { label: 同步, command: broadcast, option: 'com.osfans.trime.sync' }
   # 编辑

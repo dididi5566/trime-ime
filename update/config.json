@@ -1,10 +1,10 @@
 {
-  "version": 2,
+  "version": 3,
   "files": [
     {
       "source": "theme/trime-custom.trime.yaml",
       "target": "trime.yaml",
-      "sha256": "b419c6dc3d0e628e2482156f1317cae37778d3b8d60d91edf96310ab0ee852c1"
+      "sha256": "02b555d3e572a9e1a2590715f953768fda2357e164b3b21a58baafafb20b7021"
     },
     {
       "source": "dict/custom_phrase.txt",

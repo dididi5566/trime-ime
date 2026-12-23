@@ -68,6 +68,9 @@ object VoiceInput {
     @Volatile private var cancelHint: TextView? = null
     @Volatile private var waveView: WaveView? = null
     @Volatile var amplitude: Float = 0f
+    // 真实频谱：57 个频段能量（80Hz–6kHz 对数分布），整排每根线由对应频段驱动，
+    // 有块有空随声音自然出现，不是固定图案、不是中心包络。
+    @Volatile var bandLevels = FloatArray(57)
     // 真实音量历史：录音线程每块音频算 RMS 推入，声纹条按历史绘制，随声音实时波动
     val levelHistory = FloatArray(15)
     @Volatile var levelSeq = 0L
@@ -250,7 +253,6 @@ object VoiceInput {
             val nowNs = System.nanoTime()
             val dt = if (lastFrameNs == 0L) 0.016f else ((nowNs - lastFrameNs) / 1e9f).coerceIn(0.001f, 0.05f)
             lastFrameNs = nowNs
-            val level = amplitude.coerceIn(0f, 1f)
             val dotHalf = 0.75f * d
             val maxHalf = height * 0.34f
             paint.style = Paint.Style.STROKE
@@ -258,9 +260,8 @@ object VoiceInput {
             for (i in 0 until count) {
                 val t = i.toFloat() / (count - 1)
                 val off = i - (count - 1) / 2f
-                val envelope = kotlin.math.exp(-(off * off) / (2f * 4.5f * 4.5f))
-                val ripple = 0.88f + 0.12f * kotlin.math.sin(nowNs / 1e6f * 0.006f - kotlin.math.abs(off) * 0.55f)
-                val target = dotHalf + level * envelope * ripple * maxHalf
+                val band = bandLevels.getOrElse(i) { 0f }.coerceIn(0f, 1f)
+                val target = dotHalf + band * maxHalf
                 // 阻尼弹簧：生长/回落连续过渡，静音时每根线缩回成点
                 val stiffness = 260f; val damping = 26f
                 val accel = (target - heights[i]) * stiffness - velocity[i] * damping
@@ -291,7 +292,6 @@ object VoiceInput {
      */
     private fun showOverlay(service: TrimeInputMethodService) {
         mainHandler.post {
-            val decor = service.window?.window?.decorView as? ViewGroup ?: return@post
             if (overlay != null) return@post
             val d = service.resources.displayMetrics.density
             fun dp(v: Float) = (v * d).toInt()
@@ -306,7 +306,7 @@ object VoiceInput {
                     FrameLayout.LayoutParams.MATCH_PARENT,
                 ).apply {
                     leftMargin = dp(17f); rightMargin = dp(17f)
-                    topMargin = dp(10f); bottomMargin = dp(58f)
+                    topMargin = dp(10f); bottomMargin = dp(66f)
                 }
             }
             val title = TextView(service).apply {
@@ -336,15 +336,32 @@ object VoiceInput {
             }
             panel.addView(title); panel.addView(wv); panel.addView(vol); panel.addView(cancel)
             val root = FrameLayout(service).apply {
-                setBackgroundColor(0xFFEEEFF3.toInt())
+                setBackgroundColor(0x00000000)
                 layoutParams = FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT,
                     FrameLayout.LayoutParams.MATCH_PARENT,
                 )
+                // 面板上方/两侧的键盘底色
+                addView(View(service).apply {
+                    setBackgroundColor(0xFFEEEFF3.toInt())
+                    layoutParams = FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT,
+                    ).apply { bottomMargin = dp(56f) }
+                })
                 addView(panel)
+                // 最后一排不被面板覆盖，只蒙一层浅色变淡（图2 的浅框框）
+                addView(View(service).apply {
+                    setBackgroundColor(0xD9EEEFF3.toInt())
+                    layoutParams = FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT, dp(56f),
+                    ).apply { gravity = Gravity.BOTTOM }
+                })
             }
             overlay = root; volumeHint = vol; cancelHint = cancel; waveView = wv
-            decor.addView(root)
+            // 只挂进键盘区（工具栏+按键区），不挂全屏 decor；底部左右图标栏保留可见。
+            if (!service.attachVoiceOverlay(root)) {
+                overlay = null; volumeHint = null; cancelHint = null; waveView = null
+            }
         }
     }
 
@@ -400,6 +417,8 @@ object VoiceInput {
                     amplitude = if (raw < 0.055f) 0f
                         else Math.pow(((raw - 0.055f) / 0.45f).coerceIn(0f, 1f).toDouble(), 0.7).toFloat()
                     pushLevel(amplitude)
+                    bandLevels = if (amplitude <= 0f) FloatArray(57)
+                        else spectrumBands(buf, n, amplitude)
                     val low = amplitude < 0.08f
                     if (low != volumeHintLow) {
                         volumeHintLow = low
@@ -450,6 +469,37 @@ object VoiceInput {
                 }
             }
         }
+    }
+
+    /** Goertzel 57 频段（80Hz–6kHz 对数），每段独立能量驱动一根线。 */
+    private fun spectrumBands(buf: ShortArray, n: Int, level: Float): FloatArray {
+        val size = minOf(n, 1024)
+        val start = n - size
+        val out = FloatArray(57)
+        var maxMag = 1e-9
+        val mags = DoubleArray(57)
+        for (b in 0 until 57) {
+            val freq = 80.0 * Math.pow(6000.0 / 80.0, b / 56.0)
+            val w = 2.0 * Math.PI * freq / 16000.0
+            val coeff = 2.0 * kotlin.math.cos(w)
+            var s1 = 0.0; var s2 = 0.0
+            for (i in 0 until size) {
+                val hann = 0.5 - 0.5 * kotlin.math.cos(2.0 * Math.PI * i / (size - 1))
+                val x = buf[start + i] / 32768.0 * hann
+                val s0 = x + coeff * s1 - s2
+                s2 = s1; s1 = s0
+            }
+            val mag = kotlin.math.sqrt(maxOf(0.0, s1 * s1 + s2 * s2 - coeff * s1 * s2)) / size
+            mags[b] = mag
+            if (mag > maxMag) maxMag = mag
+        }
+        val scale = kotlin.math.sqrt(level.toDouble()).toFloat()
+        for (b in 0 until 57) {
+            // 对数压缩：弱频段也动、强频段不爆；相对最强段归一
+            val rel = (kotlin.math.ln(1.0 + mags[b] / maxMag * 9.0) / kotlin.math.ln(10.0)).toFloat()
+            out[b] = (rel * scale).coerceIn(0f, 1f)
+        }
+        return out
     }
 
     private fun recognize(model: File, tokens: File, audio: FloatArray): String {
