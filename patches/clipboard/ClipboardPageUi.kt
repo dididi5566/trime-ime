@@ -7,6 +7,7 @@ package com.osfans.trime.ime.clipboard
 
 import android.content.Context
 import android.widget.FrameLayout
+import com.osfans.trime.data.theme.ThemeScope
 import com.osfans.trime.ime.symbol.SpacesItemDecoration
 import splitties.dimensions.dp
 import splitties.views.dsl.core.Ui
@@ -16,12 +17,12 @@ import splitties.views.dsl.core.matchParent
 import splitties.views.dsl.core.view
 import splitties.views.dsl.recyclerview.recyclerView
 
-class ClipboardPageUi(override val ctx: Context) : Ui {
+class ClipboardPageUi(override val ctx: Context, private val scope: ThemeScope) : Ui {
     val recyclerView = recyclerView {
         addItemDecoration(SpacesItemDecoration(dp(6)))
         setPadding(dp(16), dp(10), dp(16), dp(10))
         clipToPadding = false
-        setBackgroundColor(0xFFEEEFF3.toInt())
+        setBackgroundColor(scope.colors.backColor)
     }
 
     override val root = view(::FrameLayout) {

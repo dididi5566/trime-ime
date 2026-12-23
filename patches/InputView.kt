@@ -142,6 +142,12 @@ class InputView(
             )
         }
 
+    // 顶部附加行（翻译条）：占在工具栏上方一行，键盘整体变高，
+    // 工具栏照常显示，不被盖住。没内容时高度为 0。
+    private val topExtraSlot = view(::FrameLayout) {
+        isFocusable = false
+    }
+
     private fun refreshBottomBarColors() {
         val tint = runCatching { scope.color("toolbar_icon_color") }
             .getOrDefault(scope.colors.candidateTextColor)
@@ -248,9 +254,16 @@ class InputView(
                     },
                 )
                 add(
+                    topExtraSlot,
+                    lParams(matchParent, wrapContent) {
+                        topOfParent()
+                        centerHorizontally()
+                    },
+                )
+                add(
                     inputBar.view,
                     lParams(matchParent, dp(inputBar.themedHeight)) {
-                        topOfParent()
+                        below(topExtraSlot)
                         centerHorizontally()
                     },
                 )
@@ -375,22 +388,33 @@ class InputView(
         windowManager.attachWindow(ClipboardWindow(di, tab))
     }
 
-    /** 面板只占键盘区：盖住工具栏+按键区，底部左右图标栏保留；topOnly 只盖候选栏一行。 */
+    /**
+     * 面板只占键盘区：盖住工具栏+按键区，底部左右图标栏保留。
+     * topOnly（翻译条）不盖工具栏：进顶部附加行，键盘变高一行，
+     * 翻译条和工具栏两行都在；移除后附加行高度自动归零。
+     */
     fun attachOverlay(view: View, topOnly: Boolean, heightDp: Int? = null) {
-        val host = keyboardView as ViewGroup
         (view.parent as? ViewGroup)?.removeView(view)
+        if (topOnly) {
+            topExtraSlot.removeAllViews()
+            topExtraSlot.addView(
+                view,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    heightDp?.let { dp(it) } ?: FrameLayout.LayoutParams.WRAP_CONTENT,
+                ),
+            )
+            return
+        }
+        val host = keyboardView as ViewGroup
         host.addView(
             view,
             ConstraintLayout.LayoutParams(
                 ConstraintLayout.LayoutParams.MATCH_PARENT,
-                when {
-                    heightDp != null -> dp(heightDp)
-                    topOnly -> dp(inputBar.themedHeight)
-                    else -> 0
-                },
+                heightDp?.let { dp(it) } ?: 0,
             ).apply {
                 topToTop = ConstraintLayout.LayoutParams.PARENT_ID
-                if (!topOnly) bottomToTop = bottomPaddingSpace.id
+                bottomToTop = bottomPaddingSpace.id
                 startToStart = ConstraintLayout.LayoutParams.PARENT_ID
                 endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
             },

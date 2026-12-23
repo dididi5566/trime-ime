@@ -39,6 +39,81 @@ private fun toast(service: TrimeInputMethodService, msg: String) =
     Toast.makeText(service, msg, Toast.LENGTH_SHORT).show()
 
 /**
+ * 面板配色：读主题当前生效方案，深色模式自动跟随（mi_dark 背景 #1E1E22），
+ * 不再写死浅色。主题没就绪时回退浅色常量。
+ */
+internal class PanelColors private constructor(
+    val bg: Int, val card: Int, val text: Int, val sub: Int,
+    val icon: Int, val chip: Int, val hint: Int,
+) {
+    companion object {
+        fun current(): PanelColors {
+            val scope = runCatching { ColorManager.currentScope() }.getOrNull()
+            if (scope == null) {
+                return PanelColors(
+                    0xFFEEEFF3.toInt(), Color.WHITE, 0xFF333338.toInt(),
+                    0xFF9A9AA0.toInt(), 0xFF55565A.toInt(), 0xFFE2E4E9.toInt(),
+                    0xFFB9BCC3.toInt(),
+                )
+            }
+            val c = scope.colors
+            val dark = isDark(c.backColor)
+            return PanelColors(
+                bg = c.backColor,
+                card = c.keyBackColor,
+                text = c.keyTextColor,
+                sub = c.commentTextColor,
+                icon = runCatching { scope.color("toolbar_icon_color") }
+                    .getOrDefault(c.candidateTextColor),
+                chip = c.offKeyBackColor,
+                hint = c.keySymbolColor,
+            ).also { if (!dark) return it.copy(icon = 0xFF55565A.toInt()) }
+        }
+
+        private fun isDark(color: Int): Boolean {
+            val r = Color.red(color); val g = Color.green(color); val b = Color.blue(color)
+            return (0.299 * r + 0.587 * g + 0.114 * b) < 128
+        }
+    }
+
+    private fun copy(icon: Int) = PanelColors(bg, card, text, sub, icon, chip, hint)
+}
+
+/** 默认头像：渐变圆 + 白色「颜」字，不放真人照片。 */
+private class AvatarView(context: android.content.Context) : View(context) {
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        textAlign = Paint.Align.CENTER
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+    }
+
+    override fun onDraw(c: Canvas) {
+        super.onDraw(c)
+        val r = minOf(width, height) / 2f
+        val cx = width / 2f; val cy = height / 2f
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = android.graphics.LinearGradient(
+                cx - r, cy - r, cx + r, cy + r,
+                intArrayOf(0xFF7C6CF0.toInt(), 0xFF4A90E2.toInt(), 0xFF2FC3E6.toInt()),
+                null, android.graphics.Shader.TileMode.CLAMP,
+            )
+        }
+        c.drawCircle(cx, cy, r, paint)
+        // 右上高光，立体一点
+        val gloss = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = android.graphics.RadialGradient(
+                cx - r * 0.35f, cy - r * 0.45f, r * 0.9f,
+                0x55FFFFFF, 0x00FFFFFF, android.graphics.Shader.TileMode.CLAMP,
+            )
+        }
+        c.drawCircle(cx, cy, r, gloss)
+        textPaint.textSize = r * 1.05f
+        val fm = textPaint.fontMetrics
+        c.drawText("颜", cx, cy - (fm.ascent + fm.descent) / 2f, textPaint)
+    }
+}
+
+/**
  * 深链到设置子页：MainActivity.processIntent 认 ACTION_RUN + EXTRA_SETTINGS_ROUTE，
  * 先 pop 回主页再 navigate(route)，已开着的设置页也会被带到目标页。
  * 默认 Main = 设置主页。
@@ -68,20 +143,21 @@ private enum class MenuIcon {
 private class MenuIconView(
     context: android.content.Context,
     private val kind: MenuIcon,
+    iconColor: Int = 0xFF55565A.toInt(),
 ) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 1.45f
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
-        color = 0xFF55565A.toInt()
+        color = iconColor
     }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = 0xFF55565A.toInt()
+        color = iconColor
     }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF55565A.toInt()
+        color = iconColor
         textAlign = Paint.Align.CENTER
     }
 
@@ -341,29 +417,25 @@ object MenuPanel {
         KeyboardSelectPanel.dismiss()
         TranslateBar.dismiss()
         fun dp(v: Float) = dpOf(service, v)
+        val colors = PanelColors.current()
         val root = LinearLayout(service).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFFEEEFF3.toInt())
+            setBackgroundColor(colors.bg)
         }
         // 顶栏照截图：圆形头像 + 颜拓，右侧返回箭头。
         val header = LinearLayout(service).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(20f), dp(12f), dp(14f), dp(4f))
         }
-        header.addView(MenuIconView(service, MenuIcon.AVATAR).apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(0xFFE2E4EA.toInt())
-                setStroke(dp(1f), 0xFFD5D7DE.toInt())
-            }
+        header.addView(AvatarView(service).apply {
             layoutParams = LinearLayout.LayoutParams(dp(34f), dp(34f))
         })
         header.addView(TextView(service).apply {
-            text = "颜拓"; textSize = 17f; setTextColor(0xFF55565A.toInt())
+            text = "颜拓"; textSize = 17f; setTextColor(colors.icon)
             setPadding(dp(12f), 0, 0, 0)
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         })
-        header.addView(MenuIconView(service, MenuIcon.RETURN).apply {
+        header.addView(MenuIconView(service, MenuIcon.RETURN, colors.icon).apply {
             layoutParams = LinearLayout.LayoutParams(dp(42f), dp(34f))
             setOnClickListener { dismiss() }
         })
@@ -379,12 +451,12 @@ object MenuPanel {
                 setOnClickListener { onItem(service, label) }
             }
             // 图标照截图约 55px（截图宽 921px）：30dp 画布内 24 单位字形。
-            cell.addView(MenuIconView(service, icon).apply {
+            cell.addView(MenuIconView(service, icon, colors.icon).apply {
                 layoutParams = LinearLayout.LayoutParams(dp(27f), dp(27f))
             })
             cell.addView(TextView(service).apply {
                 text = label; textSize = 12f; gravity = Gravity.CENTER
-                setTextColor(0xFF9A9AA0.toInt())
+                setTextColor(colors.sub)
                 setPadding(0, dp(4f), 0, 0)
             })
             grid.addView(cell)
@@ -535,20 +607,21 @@ object KeyboardSelectPanel {
         MenuPanel.dismiss()
         TranslateBar.dismiss()
         fun dp(v: Float) = dpOf(service, v)
+        val colors = PanelColors.current()
         val root = LinearLayout(service).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFFEEEFF3.toInt())
+            setBackgroundColor(colors.bg)
         }
         val header = LinearLayout(service).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(20f), dp(14f), dp(20f), dp(6f))
         }
         header.addView(TextView(service).apply {
-            text = "键盘选择"; textSize = 20f; setTextColor(0xFF333338.toInt())
+            text = "键盘选择"; textSize = 20f; setTextColor(colors.text)
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         })
         header.addView(TextView(service).apply {
-            text = "↩"; textSize = 22f; setTextColor(0xFF8E8E93.toInt())
+            text = "↩"; textSize = 22f; setTextColor(colors.sub)
             setPadding(dp(12f), 0, 0, 0)
             setOnClickListener { dismiss() }
         })
@@ -573,19 +646,19 @@ object KeyboardSelectPanel {
             }
             cell.addView(TextView(service).apply {
                 text = icon; textSize = 17f; gravity = Gravity.CENTER
-                setTextColor(if (selected) 0xFF2E7CF6.toInt() else 0xFF55565A.toInt())
+                setTextColor(if (selected) 0xFF2E7CF6.toInt() else colors.icon)
                 background = GradientDrawable().apply {
                     cornerRadius = dp(8f).toFloat()
                     setStroke(
                         dp(2f),
-                        if (selected) 0xFF2E7CF6.toInt() else 0xFF55565A.toInt(),
+                        if (selected) 0xFF2E7CF6.toInt() else colors.icon,
                     )
                 }
                 setPadding(dp(8f), dp(7f), dp(8f), dp(7f))
             })
             cell.addView(TextView(service).apply {
                 text = label; textSize = 13f; gravity = Gravity.CENTER
-                setTextColor(0xFF9A9AA0.toInt())
+                setTextColor(colors.sub)
                 setPadding(0, dp(8f), 0, 0)
             })
             grid.addView(cell)
@@ -689,16 +762,17 @@ object TranslateBar {
         MenuPanel.dismiss()
         KeyboardSelectPanel.dismiss()
         fun dp(v: Float) = dpOf(service, v)
+        val colors = PanelColors.current()
         val root = LinearLayout(service).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(0xFFEEEFF3.toInt())
+            setBackgroundColor(colors.bg)
             setPadding(dp(12f), dp(6f), dp(12f), dp(6f))
         }
         val pill = LinearLayout(service).apply {
             gravity = Gravity.CENTER_VERTICAL
             background = GradientDrawable().apply {
                 cornerRadius = dp(22f).toFloat()
-                setColor(Color.WHITE)
+                setColor(colors.card)
             }
             setPadding(dp(6f), dp(4f), dp(14f), dp(4f))
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
@@ -720,11 +794,11 @@ object TranslateBar {
         }
         pill.addView(dirView)
         translateButton = TextView(service).apply {
-            text = "译"; textSize = 16f; setTextColor(0xFF333338.toInt())
+            text = "译"; textSize = 16f; setTextColor(colors.text)
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setStroke(dp(2f), 0xFF333338.toInt())
+                setStroke(dp(2f), colors.text)
             }
             setPadding(dp(8f), dp(4f), dp(8f), dp(4f))
             layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
@@ -735,7 +809,7 @@ object TranslateBar {
         pill.addView(translateButton)
         textView = TextView(service).apply {
             text = "在此输入要翻译的语句"; textSize = 14f
-            setTextColor(0xFFB9BCC3.toInt())
+            setTextColor(colors.hint)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.START
             setPadding(dp(10f), 0, 0, 0)
@@ -744,7 +818,7 @@ object TranslateBar {
         pill.addView(textView)
         root.addView(pill)
         root.addView(TextView(service).apply {
-            text = "取消"; textSize = 15f; setTextColor(0xFF333338.toInt())
+            text = "取消"; textSize = 15f; setTextColor(colors.text)
             setPadding(dp(14f), dp(6f), dp(2f), dp(6f))
             setOnClickListener { dismiss() }
         })
@@ -752,13 +826,14 @@ object TranslateBar {
     }
 
     private fun refresh() {
+        val colors = PanelColors.current()
         textView?.apply {
             if (buffer.isEmpty()) {
                 text = "在此输入要翻译的语句"
-                setTextColor(0xFFB9BCC3.toInt())
+                setTextColor(colors.hint)
             } else {
                 text = buffer.toString()
-                setTextColor(0xFF333338.toInt())
+                setTextColor(colors.text)
             }
         }
     }

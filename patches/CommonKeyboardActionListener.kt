@@ -133,6 +133,12 @@ class CommonKeyboardActionListener(override val di: DI) : DIAware {
 
                     else -> true
                 }
+                // 符号页未锁：点完符号回主键盘；锁住则留在符号页连点。
+                if (KeyboardWindow.currentKeyboardId.startsWith("sym_mi_") &&
+                    !com.osfans.trime.util.SymbolLock.locked
+                ) {
+                    keyboardWindow.switchKeyboard(".last_lock")
+                }
 
                 if (shouldHandle) {
                     when (action.code) {

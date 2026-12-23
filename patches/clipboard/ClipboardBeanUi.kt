@@ -78,7 +78,7 @@ class ClipboardBeanUi(
             minimumHeight = dp(56)
             background = android.graphics.drawable.GradientDrawable().apply {
                 cornerRadius = dp(16).toFloat()
-                setColor(android.graphics.Color.WHITE)
+                setColor(scope.colors.keyBackColor)
             }
             add(layout, lParams(matchParent, matchParent))
             layoutParams = lParams(matchParent, wrapContent)
@@ -98,7 +98,7 @@ class ClipboardBeanUi(
         pin.drawable?.setTint(scope.colors.keySymbolColor)
         root.background = android.graphics.drawable.GradientDrawable().apply {
             cornerRadius = ctx.dp(16).toFloat()
-            setColor(android.graphics.Color.WHITE)
+            setColor(scope.colors.keyBackColor)
         }
     }
 }

@@ -1,10 +1,11 @@
 {
-  "version": 5,
+  "version": 6,
+  "min_release": 24,
   "files": [
     {
       "source": "theme/trime-custom.trime.yaml",
       "target": "trime.yaml",
-      "sha256": "ff86e842a6b5d7f3b9261d6fb2eeed25bffe6f9e9f50e2d5f993a214c772a60d"
+      "sha256": "418ed3abe916836605a20ec109df74a9ac4601a64c97e936e1871a343829a317"
     },
     {
       "source": "dict/custom_phrase.txt",
@@ -80,26 +81,6 @@
       "source": "icons/zhongying.png",
       "target": "backgrounds/icons/zhongying.png",
       "sha256": "605962ad543b7d3eee79b89307ffd20f0458b4702a893bc2e1360f4116238272"
-    },
-    {
-      "source": "icons/enter.png",
-      "target": "backgrounds/icons/enter.png",
-      "sha256": "506da9c9d41ed90fd8bd340b5f58198d559555ccddceeb53693016b9dd88921b"
-    },
-    {
-      "source": "icons/mic.png",
-      "target": "backgrounds/icons/mic.png",
-      "sha256": "924cf20b51d3b037b683e82fed0758e6d30af96eb8a1431892e72baa5374ac8c"
-    },
-    {
-      "source": "icons/shift.png",
-      "target": "backgrounds/icons/shift.png",
-      "sha256": "ecf13101c0f1f6f5e9315b21ddcf9c8357765d1beddbb53946d77d701b2e9d5d"
-    },
-    {
-      "source": "icons/backspace.png",
-      "target": "backgrounds/icons/backspace.png",
-      "sha256": "c6a34919dd60fba5a31c23d7cdd876c08e184d2c9f50b8debda82127e2886ca9"
     },
     {
       "source": "config/wanxiang_t9.custom.yaml",

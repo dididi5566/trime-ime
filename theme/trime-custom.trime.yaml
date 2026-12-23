@@ -772,192 +772,148 @@ tool_bar:
         padding: 10
       action: liquid_keyboard_emoji
 preset_keyboards:
-  # 小米式符号面板：左栏常用/中文/英文/网址+锁+返回，右4列白底网格（照用户截图）
-  # Trime每行只能一个左栏键，故6行：分类行高40、锁/返回行高45，总高250与主键盘齐平
-  # 分类键长按进旧面板：常用→特殊、中文→序号、英文→数学、网址→颜文字、锁→emoji（旧键盘定义保留）
+  # 小米式符号面板：左栏常用/中文/英文/网址+锁+返回，右4列x5行白底网格（照用户截图）
+  # 左栏由代码侧栏绘制（分类块占3行高+锁+返回），主题只留左空列+20格符号
+  # 分类长按进旧面板：常用→特殊、中文→序号、英文→数学、网址→颜文字、锁→emoji（旧键盘定义保留）
   sym_mi_common:
     name: 符号常用
     __include: conf/sym
     width: 20.9
-    height: 40
+    height: 48
     horizontal_gap: 1 #1dp间隙透出底色作网格细分隔线（0会回退style的4）
     vertical_gap: 1
     round_corner: 0
     keys:
-      - { click: kb_mi_common, long_click: kb_sym15, label_symbol: ' ', __include: styl/sym_mi_cat_on }
-      - { click: '', width: 1.2 }
+      - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: '?', __include: styl/sym_mi_cell }
       - { click: '(', __include: styl/sym_mi_cell }
       - { click: ')', __include: styl/sym_mi_cell }
       - { click: '，', __include: styl/sym_mi_cell }
-      - { click: kb_mi_cn, long_click: kb_sym17, label_symbol: ' ', __include: styl/sym_mi_cat }
-      - { click: '', width: 1.2 }
+      - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: '。', __include: styl/sym_mi_cell }
       - { click: '!', __include: styl/sym_mi_cell }
       - { click: '.', __include: styl/sym_mi_cell }
       - { click: '@', __include: styl/sym_mi_cell }
-      - { click: kb_mi_en, long_click: kb_sym16, label_symbol: ' ', __include: styl/sym_mi_cat }
-      - { click: '', width: 1.2 }
+      - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: '、', __include: styl/sym_mi_cell }
       - { click: '~', __include: styl/sym_mi_cell }
       - { click: ',', __include: styl/sym_mi_cell }
-      - { click: '：', __include: styl/sym_mi_cell }
-      - { click: kb_mi_url, long_click: kb_ywz, label_symbol: ' ', __include: styl/sym_mi_cat }
-      - { click: '', width: 1.2 }
+      - { click: ':', __include: styl/sym_mi_cell }
+      - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: '-', __include: styl/sym_mi_cell }
       - { click: '+', __include: styl/sym_mi_cell }
       - { click: '_', __include: styl/sym_mi_cell }
       - { click: '……', key_text_size: 18, __include: styl/sym_mi_cell }
-      - { click: kb_mi_lock, long_click: kb_emoji, label_symbol: ' ', height: 45, __include: styl/sym_mi_lock }
-      - { click: '', width: 1.2 }
+      - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: ';', __include: styl/sym_mi_cell }
       - { click: '*', __include: styl/sym_mi_cell }
       - { click: '#', __include: styl/sym_mi_cell }
       - { click: '/', __include: styl/sym_mi_cell }
-      - { click: Back, height: 45, __include: styl/sym_mi_side }
-      - { click: '', width: 1.2 }
-      - { click: '"', __include: styl/sym_mi_cell }
-      - { click: '''', __include: styl/sym_mi_cell }
-      - { click: '=', __include: styl/sym_mi_cell }
-      - { click: '&', __include: styl/sym_mi_cell }
 
   sym_mi_cn:
     name: 符号中文
     __include: conf/sym
     width: 20.9
-    height: 40
+    height: 48
     horizontal_gap: 1 #1dp间隙透出底色作网格细分隔线（0会回退style的4）
     vertical_gap: 1
     round_corner: 0
     keys:
-      - { click: kb_mi_common, long_click: kb_sym15, label_symbol: ' ', __include: styl/sym_mi_cat }
-      - { click: '', width: 1.2 }
+      - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: '，', __include: styl/sym_mi_cell }
       - { click: '。', __include: styl/sym_mi_cell }
       - { click: '？', __include: styl/sym_mi_cell }
       - { click: '！', __include: styl/sym_mi_cell }
-      - { click: kb_mi_cn, long_click: kb_sym17, label_symbol: ' ', __include: styl/sym_mi_cat_on }
-      - { click: '', width: 1.2 }
+      - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: '：', __include: styl/sym_mi_cell }
       - { click: '；', __include: styl/sym_mi_cell }
       - { click: '、', __include: styl/sym_mi_cell }
       - { click: '……', key_text_size: 18, __include: styl/sym_mi_cell }
-      - { click: kb_mi_en, long_click: kb_sym16, label_symbol: ' ', __include: styl/sym_mi_cat }
-      - { click: '', width: 1.2 }
+      - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: '——', key_text_size: 18, __include: styl/sym_mi_cell }
       - { click: '“', __include: styl/sym_mi_cell }
       - { click: '”', __include: styl/sym_mi_cell }
       - { click: '‘', __include: styl/sym_mi_cell }
-      - { click: kb_mi_url, long_click: kb_ywz, label_symbol: ' ', __include: styl/sym_mi_cat }
-      - { click: '', width: 1.2 }
+      - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: '’', __include: styl/sym_mi_cell }
       - { click: '（', __include: styl/sym_mi_cell }
       - { click: '）', __include: styl/sym_mi_cell }
       - { click: '【', __include: styl/sym_mi_cell }
-      - { click: kb_mi_lock, long_click: kb_emoji, label_symbol: ' ', height: 45, __include: styl/sym_mi_lock }
-      - { click: '', width: 1.2 }
+      - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: '】', __include: styl/sym_mi_cell }
       - { click: '《', __include: styl/sym_mi_cell }
       - { click: '》', __include: styl/sym_mi_cell }
       - { click: '·', __include: styl/sym_mi_cell }
-      - { click: Back, height: 45, __include: styl/sym_mi_side }
-      - { click: '', width: 1.2 }
-      - { click: '』', __include: styl/sym_mi_cell }
-      - { click: '〔', __include: styl/sym_mi_cell }
-      - { click: '〕', __include: styl/sym_mi_cell }
-      - { click: '～', __include: styl/sym_mi_cell }
 
   sym_mi_en:
     name: 符号英文
     __include: conf/sym
     width: 20.9
-    height: 40
+    height: 48
     horizontal_gap: 1 #1dp间隙透出底色作网格细分隔线（0会回退style的4）
     vertical_gap: 1
     round_corner: 0
     keys:
-      - { click: kb_mi_common, long_click: kb_sym15, label_symbol: ' ', __include: styl/sym_mi_cat }
-      - { click: '', width: 1.2 }
+      - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: ',', __include: styl/sym_mi_cell }
       - { click: '.', __include: styl/sym_mi_cell }
       - { click: '?', __include: styl/sym_mi_cell }
       - { click: '!', __include: styl/sym_mi_cell }
-      - { click: kb_mi_cn, long_click: kb_sym17, label_symbol: ' ', __include: styl/sym_mi_cat }
-      - { click: '', width: 1.2 }
+      - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: ':', __include: styl/sym_mi_cell }
       - { click: ';', __include: styl/sym_mi_cell }
-      - { click: '''', __include: styl/sym_mi_cell }
+      - { click: "'", __include: styl/sym_mi_cell }
       - { click: '"', __include: styl/sym_mi_cell }
-      - { click: kb_mi_en, long_click: kb_sym16, label_symbol: ' ', __include: styl/sym_mi_cat_on }
-      - { click: '', width: 1.2 }
+      - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: '(', __include: styl/sym_mi_cell }
       - { click: ')', __include: styl/sym_mi_cell }
       - { click: '[', __include: styl/sym_mi_cell }
       - { click: ']', __include: styl/sym_mi_cell }
-      - { click: kb_mi_url, long_click: kb_ywz, label_symbol: ' ', __include: styl/sym_mi_cat }
-      - { click: '', width: 1.2 }
+      - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: '{', __include: styl/sym_mi_cell }
       - { click: '}', __include: styl/sym_mi_cell }
       - { click: '<', __include: styl/sym_mi_cell }
       - { click: '>', __include: styl/sym_mi_cell }
-      - { click: kb_mi_lock, long_click: kb_emoji, label_symbol: ' ', height: 45, __include: styl/sym_mi_lock }
-      - { click: '', width: 1.2 }
+      - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: '/', __include: styl/sym_mi_cell }
-      - { click: '\', __include: styl/sym_mi_cell }
+      - { click: '\\', __include: styl/sym_mi_cell }
       - { click: '@', __include: styl/sym_mi_cell }
       - { click: '#', __include: styl/sym_mi_cell }
-      - { click: Back, height: 45, __include: styl/sym_mi_side }
-      - { click: '', width: 1.2 }
-      - { click: '$', __include: styl/sym_mi_cell }
-      - { click: '%', __include: styl/sym_mi_cell }
-      - { click: '*', __include: styl/sym_mi_cell }
-      - { click: '-', __include: styl/sym_mi_cell }
 
   sym_mi_url:
     name: 符号网址
     __include: conf/sym
     width: 20.9
-    height: 40
+    height: 48
     horizontal_gap: 1 #1dp间隙透出底色作网格细分隔线（0会回退style的4）
     vertical_gap: 1
     round_corner: 0
     keys:
-      - { click: kb_mi_common, long_click: kb_sym15, label_symbol: ' ', __include: styl/sym_mi_cat }
-      - { click: '', width: 1.2 }
+      - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: '.com', key_text_size: 16, __include: styl/sym_mi_cell }
       - { click: '.cn', key_text_size: 16, __include: styl/sym_mi_cell }
       - { click: '.net', key_text_size: 16, __include: styl/sym_mi_cell }
       - { click: '.org', key_text_size: 16, __include: styl/sym_mi_cell }
-      - { click: kb_mi_cn, long_click: kb_sym17, label_symbol: ' ', __include: styl/sym_mi_cat }
-      - { click: '', width: 1.2 }
+      - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: 'www.', key_text_size: 16, __include: styl/sym_mi_cell }
       - { click: 'http://', key_text_size: 14, __include: styl/sym_mi_cell }
       - { click: 'https://', key_text_size: 14, __include: styl/sym_mi_cell }
       - { click: '@', __include: styl/sym_mi_cell }
-      - { click: kb_mi_en, long_click: kb_sym16, label_symbol: ' ', __include: styl/sym_mi_cat }
-      - { click: '', width: 1.2 }
+      - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: '/', __include: styl/sym_mi_cell }
       - { click: ':', __include: styl/sym_mi_cell }
       - { click: '.', __include: styl/sym_mi_cell }
       - { click: '-', __include: styl/sym_mi_cell }
-      - { click: kb_mi_url, long_click: kb_ywz, label_symbol: ' ', __include: styl/sym_mi_cat_on }
-      - { click: '', width: 1.2 }
+      - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: '_', __include: styl/sym_mi_cell }
       - { click: '~', __include: styl/sym_mi_cell }
       - { click: '?', __include: styl/sym_mi_cell }
       - { click: '&', __include: styl/sym_mi_cell }
-      - { click: kb_mi_lock, long_click: kb_emoji, label_symbol: ' ', height: 45, __include: styl/sym_mi_lock }
-      - { click: '', width: 1.2 }
+      - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: '=', __include: styl/sym_mi_cell }
       - { click: '#', __include: styl/sym_mi_cell }
       - { click: '%', __include: styl/sym_mi_cell }
       - { click: '+', __include: styl/sym_mi_cell }
-      - { click: Back, height: 45, __include: styl/sym_mi_side }
-      - { click: '', width: 1.2 }
-      - { click: '.io', key_text_size: 16, __include: styl/sym_mi_cell }
-      - { click: '.me', key_text_size: 16, __include: styl/sym_mi_cell }
-      - { click: '.tv', key_text_size: 16, __include: styl/sym_mi_cell }
-      - { click: '.cc', key_text_size: 16, __include: styl/sym_mi_cell }
 
   sym121:
     name: 中文1

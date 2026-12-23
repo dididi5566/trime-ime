@@ -367,13 +367,14 @@ object VoiceInput {
             if (overlay != null) return@post
             val d = service.resources.displayMetrics.density
             fun dp(v: Float) = (v * d).toInt()
+            val colors = PanelColors.current()
             val panel = LinearLayout(service).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
                 background = GradientDrawable().apply {
                     // 照截图实测（393dp 宽基准）：边距约 20dp、圆角约 11dp，
                     // 卡顶距键盘区顶约 5dp、卡底距图标栏顶约 60dp（露出最后一排浅框）。
-                    cornerRadius = 11f * d; setColor(0xFFFFFFFF.toInt())
+                    cornerRadius = 11f * d; setColor(colors.card)
                 }
                 layoutParams = FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT,
@@ -384,7 +385,7 @@ object VoiceInput {
                 }
             }
             val title = TextView(service).apply {
-                text = "倾听中..."; setTextColor(0xFF6E6E73.toInt()); textSize = 16f
+                text = "倾听中..."; setTextColor(colors.sub); textSize = 16f
                 gravity = Gravity.CENTER
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
@@ -398,11 +399,11 @@ object VoiceInput {
             }
             val vol = TextView(service).apply {
                 // 截图里这行明显比标题小一圈（字高约标题的 55%），约 9sp 浅灰。
-                text = "请提高说话音量..."; setTextColor(0xFFC4C4C8.toInt()); textSize = 9f
+                text = "请提高说话音量..."; setTextColor(colors.hint); textSize = 9f
                 gravity = Gravity.CENTER; visibility = View.INVISIBLE
             }
             val cancel = TextView(service).apply {
-                text = "上滑取消输入"; setTextColor(0xFF96969B.toInt()); textSize = 15f
+                text = "上滑取消输入"; setTextColor(colors.sub); textSize = 15f
                 gravity = Gravity.CENTER
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
@@ -422,7 +423,7 @@ object VoiceInput {
                             swipeCancel = up
                             cancel.text = if (up) "松开取消输入" else "上滑取消输入"
                             cancel.setTextColor(
-                                if (up) 0xFFE5484D.toInt() else 0xFF96969B.toInt(),
+                                if (up) 0xFFE5484D.toInt() else colors.sub,
                             )
                         }
                     }
@@ -441,7 +442,7 @@ object VoiceInput {
                 )
                 // 面板上方/两侧的键盘底色
                 addView(View(service).apply {
-                    setBackgroundColor(0xFFEEEFF3.toInt())
+                    setBackgroundColor(colors.bg)
                     layoutParams = FrameLayout.LayoutParams(
                         FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT,
                     ).apply { bottomMargin = dp(52f) }
@@ -449,7 +450,7 @@ object VoiceInput {
                 addView(panel)
                 // 最后一排不被面板覆盖，只蒙一层浅色变淡（截图的浅框框，高约 52dp）
                 addView(View(service).apply {
-                    setBackgroundColor(0xD9EEEFF3.toInt())
+                    setBackgroundColor((colors.bg and 0x00FFFFFF) or 0xD9000000.toInt())
                     layoutParams = FrameLayout.LayoutParams(
                         FrameLayout.LayoutParams.MATCH_PARENT, dp(52f),
                     ).apply { gravity = Gravity.BOTTOM }

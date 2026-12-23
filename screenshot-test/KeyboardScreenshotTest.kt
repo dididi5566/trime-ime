@@ -256,18 +256,44 @@ class KeyboardScreenshotTest {
         Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
     }
 
-    private fun shot(name: String) {
+    private fun shot(name: String, height: Int = H) {
         idle()
         host.measure(
             View.MeasureSpec.makeMeasureSpec(W, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(H, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY),
         )
-        host.layout(0, 0, W, H)
+        host.layout(0, 0, W, height)
         idle()
         OUT.mkdirs()
         val f = File(OUT, "$name.png")
         host.captureRoboImage(f)
         println("SHOT $name ${f.length()}")
+    }
+
+    /** 常用语数据是异步分页加载，等它落定再截图（空状态要等加载完成才显示）。 */
+    private fun waitAsync() {
+        repeat(40) {
+            idle()
+            Thread.sleep(50)
+        }
+        idle()
+    }
+
+    private fun switchToDark() {
+        val scope = ColorManager.currentScope()!!
+        val dark = scope.theme.presetColorSchemes["mi_dark"]!!
+        // ColorScheme 是 Map 的 typealias，internal 方法名带模块后缀，按前缀找
+        scope.javaClass.declaredMethods
+            .first { it.name.startsWith("updateScheme") }
+            .apply { isAccessible = true }.invoke(scope, dark)
+        // 真机切方案走 ColorManager 会 bump generation，Key 的颜色缓存靠它失效；
+        // 测试里手动 bump，否则键面还停在浅色缓存。
+        val genField = ColorManager.javaClass.getDeclaredField("generation")
+            .apply { isAccessible = true }
+        genField.setLong(ColorManager, genField.getLong(ColorManager) + 1)
+        inputView.refreshColors()
+        host.setBackgroundColor(0xFF1E1E22.toInt())
+        idle()
     }
 
     @Test
@@ -308,11 +334,20 @@ class KeyboardScreenshotTest {
         shot("06-keyboard-select")
         KeyboardSelectPanel.dismiss()
 
+        // 清掉组字，让第二行显示工具栏（照她截图：翻译条+工具栏两行都在）
+        inputView.handleMessageForTest(RimeMessage.CompositionMessage(CompositionProto()))
+        inputView.handleMessageForTest(
+            RimeMessage.BulkCandidatesMessage(
+                Candidates.Bulk(total = 0, highlighted = 0, candidates = arrayOf()),
+            ),
+        )
         TranslateBar.toggle(service)
-        shot("07-translate")
+        // 翻译条占一行、工具栏还在，键盘变高 56dp，截图画布同步加高
+        shot("07-translate", H + (56 * DENSITY).toInt())
         TranslateBar.dismiss()
 
         inputView.showClipboard(1)
+        waitAsync()
         shot("08-common-phrases")
 
         inputView.switchKeyboard("default")
@@ -322,5 +357,25 @@ class KeyboardScreenshotTest {
         idle()
         shot("10-voice-speaking")
         VoiceInput.dismissForFinish()
+
+        // 深色模式：主键盘/菜单/翻译/常用语/符号面板都要是深色
+        switchToDark()
+        inputView.switchKeyboard("default")
+        shot("11-dark-main")
+
+        MenuPanel.toggle(service)
+        shot("12-dark-menu")
+        MenuPanel.dismiss()
+
+        TranslateBar.toggle(service)
+        shot("13-dark-translate", H + (56 * DENSITY).toInt())
+        TranslateBar.dismiss()
+
+        inputView.showClipboard(1)
+        waitAsync()
+        shot("14-dark-common-phrases")
+
+        inputView.switchKeyboard("sym_mi_common")
+        shot("15-dark-symbol")
     }
 }

@@ -12,32 +12,33 @@ import splitties.views.dsl.core.Ui
 
 /** 常用语页顶部：左下箭头圆钮、中间胶囊标签（只有常用语）、右加号圆钮。 */
 class ClipboardTitleUi(override val ctx: Context, private val scope: ThemeScope) : Ui {
-    val backButton = circleButton("⌄")
-    val addButton = circleButton("⊕")
+    val backButton = circleButton("⌄").apply { contentDescription = "返回键盘" }
+    val addButton = circleButton("⊕").apply { contentDescription = "添加常用语" }
 
     private fun circleButton(text: String) = TextView(ctx).apply {
         this.text = text
         textSize = 20f
         gravity = Gravity.CENTER
-        setTextColor(0xFF55565A.toInt())
+        setTextColor(scope.colors.keyTextColor)
         background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(Color.WHITE)
+            setColor(scope.colors.keyBackColor)
         }
-        layoutParams = LinearLayout.LayoutParams(ctx.dp(44), ctx.dp(44))
+        // 栏高 48dp：圆钮 36dp + 上下留白才不被裁。
+        layoutParams = LinearLayout.LayoutParams(ctx.dp(36), ctx.dp(36))
     }
 
     override val root = LinearLayout(ctx).apply {
         gravity = Gravity.CENTER_VERTICAL
-        setBackgroundColor(0xFFEEEFF3.toInt())
-        setPadding(ctx.dp(16), ctx.dp(8), ctx.dp(16), ctx.dp(8))
+        setBackgroundColor(scope.colors.backColor)
+        setPadding(ctx.dp(16), ctx.dp(4), ctx.dp(16), ctx.dp(4))
         addView(backButton)
         addView(
             LinearLayout(ctx).apply {
                 gravity = Gravity.CENTER
                 background = GradientDrawable().apply {
                     cornerRadius = ctx.dp(24).toFloat()
-                    setColor(0xFFE2E4E9.toInt())
+                    setColor(scope.colors.offKeyBackColor)
                 }
                 setPadding(ctx.dp(6), ctx.dp(5), ctx.dp(6), ctx.dp(5))
                 layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
@@ -49,10 +50,10 @@ class ClipboardTitleUi(override val ctx: Context, private val scope: ThemeScope)
                         text = "常用语"
                         textSize = 17f
                         gravity = Gravity.CENTER
-                        setTextColor(0xFF333338.toInt())
+                        setTextColor(scope.colors.keyTextColor)
                         background = GradientDrawable().apply {
                             cornerRadius = ctx.dp(20).toFloat()
-                            setColor(Color.WHITE)
+                            setColor(scope.colors.keyBackColor)
                         }
                         setPadding(ctx.dp(36), ctx.dp(8), ctx.dp(36), ctx.dp(8))
                     },
