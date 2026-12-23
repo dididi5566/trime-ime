@@ -119,7 +119,7 @@ class InputView(
         imageView {
             imageResource = R.drawable.ic_bottom_clipboard_outline
             scaleType = ImageView.ScaleType.CENTER
-            contentDescription = "剪贴板"
+            contentDescription = "常用语"
             setOnClickListener { windowManager.attachWindow(ClipboardWindow(di)) }
         }
 
@@ -376,14 +376,18 @@ class InputView(
     }
 
     /** 面板只占键盘区：盖住工具栏+按键区，底部左右图标栏保留；topOnly 只盖候选栏一行。 */
-    fun attachOverlay(view: View, topOnly: Boolean) {
+    fun attachOverlay(view: View, topOnly: Boolean, heightDp: Int? = null) {
         val host = keyboardView as ViewGroup
         (view.parent as? ViewGroup)?.removeView(view)
         host.addView(
             view,
             ConstraintLayout.LayoutParams(
                 ConstraintLayout.LayoutParams.MATCH_PARENT,
-                if (topOnly) dp(inputBar.themedHeight) else 0,
+                when {
+                    heightDp != null -> dp(heightDp)
+                    topOnly -> dp(inputBar.themedHeight)
+                    else -> 0
+                },
             ).apply {
                 topToTop = ConstraintLayout.LayoutParams.PARENT_ID
                 if (!topOnly) bottomToTop = bottomPaddingSpace.id
@@ -426,6 +430,8 @@ class InputView(
     fun updateEnterKeyLabel(info: EditorInfo) {
         enterKeyDisplay.updateLabelOnEditorInfo(info)
     }
+
+    internal fun handleMessageForTest(it: RimeMessage<*>) = handleRimeMessage(it)
 
     override fun handleRimeMessage(it: RimeMessage<*>) {
         when (it) {

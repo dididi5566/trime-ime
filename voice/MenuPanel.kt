@@ -2,7 +2,12 @@ package com.osfans.trime.util
 
 import android.app.AlertDialog
 import android.content.Intent
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.DashPathEffect
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.provider.MediaStore
@@ -15,9 +20,13 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import com.osfans.trime.data.prefs.AppPrefs
 import com.osfans.trime.data.theme.ColorManager
+import com.osfans.trime.data.theme.ThemeManager
 import com.osfans.trime.ime.core.TrimeInputMethodService
+import com.osfans.trime.ime.keyboard.KeyboardWindow
 import com.osfans.trime.ui.main.MainActivity
+import com.osfans.trime.ui.main.NavigationRoute
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -29,27 +38,297 @@ private fun dpOf(service: TrimeInputMethodService, v: Float): Int =
 private fun toast(service: TrimeInputMethodService, msg: String) =
     Toast.makeText(service, msg, Toast.LENGTH_SHORT).show()
 
-private fun openSettings(service: TrimeInputMethodService) {
+/**
+ * 深链到设置子页：MainActivity.processIntent 认 ACTION_RUN + EXTRA_SETTINGS_ROUTE，
+ * 先 pop 回主页再 navigate(route)，已开着的设置页也会被带到目标页。
+ * 默认 Main = 设置主页。
+ */
+private fun openSettings(
+    service: TrimeInputMethodService,
+    route: NavigationRoute = NavigationRoute.Main,
+) {
     service.startActivity(
-        Intent(service, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        Intent(service, MainActivity::class.java).apply {
+            action = Intent.ACTION_RUN
+            putExtra(MainActivity.EXTRA_SETTINGS_ROUTE, route)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        },
     )
 }
 
-/** 四格菜单面板：4 列滚动，细线字标+灰字，右上返回，只占键盘区。 */
+/** 四格菜单图标：统一细线矢量绘制（24 单位画布，线宽 1.45），不用 emoji。 */
+private enum class MenuIcon {
+    EDIT, VOICE, SKIN, FONT, DICT, PHRASE, ASSISTANT, FACE_TRANSLATE,
+    BIU, PHOTO, BLESSING, TRADITIONAL, OFFLINE_VOICE, CROSS_SCREEN,
+    NIGHT, KEYBOARD_ADJUST, SOUND, FONT_SIZE, TOOLBAR, GAME,
+    LANGUAGE, MODE, SETTINGS, TRANSPARENCY, CUSTOM_PHRASE, PRIVACY,
+    FEEDBACK, RETURN, AVATAR, KEYBOARD, CLIPBOARD,
+}
+
+private class MenuIconView(
+    context: android.content.Context,
+    private val kind: MenuIcon,
+) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.45f
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        color = 0xFF55565A.toInt()
+    }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = 0xFF55565A.toInt()
+    }
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFF55565A.toInt()
+        textAlign = Paint.Align.CENTER
+    }
+
+    private fun line(c: Canvas, x1: Float, y1: Float, x2: Float, y2: Float) =
+        c.drawLine(x1, y1, x2, y2, paint)
+
+    private fun poly(c: Canvas, vararg pts: Float, close: Boolean = false) {
+        val p = Path()
+        p.moveTo(pts[0], pts[1])
+        var i = 2
+        while (i < pts.size) { p.lineTo(pts[i], pts[i + 1]); i += 2 }
+        if (close) p.close()
+        c.drawPath(p, paint)
+    }
+
+    private fun box(c: Canvas, l: Float, t: Float, r: Float, b: Float, rad: Float = 3f) =
+        c.drawRoundRect(RectF(l, t, r, b), rad, rad, paint)
+
+    private fun text(c: Canvas, s: String, x: Float, y: Float, size: Float) {
+        textPaint.textSize = size
+        c.drawText(s, x, y + size * 0.36f, textPaint)
+    }
+
+    private fun mic(c: Canvas, cx: Float, top: Float, w: Float, h: Float) {
+        box(c, cx - w / 2, top, cx + w / 2, top + h, w / 2)
+        c.drawArc(
+            RectF(cx - w, top + h * 0.35f, cx + w, top + h * 1.45f),
+            0f, 180f, false, paint,
+        )
+        line(c, cx, top + h * 1.45f, cx, top + h * 1.8f)
+    }
+
+    private fun bubble(c: Canvas, l: Float, t: Float, r: Float, b: Float) {
+        val p = Path()
+        p.moveTo(l + 3, t)
+        p.lineTo(r - 3, t); p.quadTo(r, t, r, t + 3)
+        p.lineTo(r, b - 3); p.quadTo(r, b, r - 3, b)
+        p.lineTo(l + 8, b); p.lineTo(l + 4, b + 3.5f); p.lineTo(l + 4, b)
+        p.lineTo(l + 3, b); p.quadTo(l, b, l, b - 3)
+        p.lineTo(l, t + 3); p.quadTo(l, t, l + 3, t)
+        p.close()
+        c.drawPath(p, paint)
+    }
+
+    override fun onDraw(c: Canvas) {
+        super.onDraw(c)
+        val s = minOf(width, height) / 24f
+        c.translate((width - 24 * s) / 2, (height - 24 * s) / 2)
+        c.scale(s, s)
+        when (kind) {
+            MenuIcon.EDIT -> {
+                poly(c, 7f, 8f, 4f, 12f, 7f, 16f)
+                poly(c, 17f, 8f, 20f, 12f, 17f, 16f)
+                line(c, 12f, 6f, 12f, 18f)
+                line(c, 9.5f, 6f, 14.5f, 6f); line(c, 9.5f, 18f, 14.5f, 18f)
+            }
+            MenuIcon.VOICE -> mic(c, 12f, 3.5f, 5f, 9.5f)
+            MenuIcon.SKIN -> {
+                val p = Path()
+                p.moveTo(9f, 4f); p.lineTo(4.5f, 6.5f); p.lineTo(6f, 11f)
+                p.lineTo(8f, 10f); p.lineTo(8f, 20f); p.lineTo(16f, 20f)
+                p.lineTo(16f, 10f); p.lineTo(18f, 11f); p.lineTo(19.5f, 6.5f)
+                p.lineTo(15f, 4f); p.quadTo(12f, 7.5f, 9f, 4f); p.close()
+                c.drawPath(p, paint)
+            }
+            MenuIcon.FONT -> {
+                c.drawArc(RectF(8.5f, 3f, 15.5f, 10f), 180f, 180f, false, paint)
+                poly(c, 5f, 8f, 19f, 8f, 18f, 20.5f, 6f, 20.5f, close = true)
+                text(c, "T", 12f, 15.5f, 8f)
+            }
+            MenuIcon.DICT -> { box(c, 4.5f, 4.5f, 19.5f, 19.5f, 3.5f); text(c, "A", 12f, 12.5f, 10f) }
+            MenuIcon.PHRASE -> {
+                bubble(c, 4f, 4.5f, 20f, 15.5f)
+                line(c, 8f, 9f, 16f, 9f); line(c, 8f, 12.5f, 13.5f, 12.5f)
+            }
+            MenuIcon.ASSISTANT -> {
+                line(c, 7f, 8f, 7f, 5f); line(c, 17f, 8f, 17f, 5f)
+                c.drawCircle(7f, 4.2f, 1f, paint); c.drawCircle(17f, 4.2f, 1f, paint)
+                box(c, 5f, 8f, 19f, 19.5f, 4.5f)
+                c.drawCircle(9.5f, 12.5f, 0.9f, fill); c.drawCircle(14.5f, 12.5f, 0.9f, fill)
+                box(c, 9.5f, 15.2f, 14.5f, 17.2f, 1f)
+            }
+            MenuIcon.FACE_TRANSLATE -> {
+                box(c, 9f, 4f, 20.5f, 14f, 3f)
+                bubble(c, 3.5f, 9f, 15.5f, 17.5f)
+                line(c, 6.5f, 12.2f, 12.5f, 12.2f); line(c, 6.5f, 15f, 10.5f, 15f)
+            }
+            MenuIcon.BIU -> {
+                c.drawCircle(12f, 10.5f, 7.5f, paint)
+                poly(c, 8f, 17f, 7f, 21f, 11f, 17.8f)
+                text(c, "Biu", 12f, 11f, 6.5f)
+            }
+            MenuIcon.PHOTO -> {
+                poly(c, 9f, 4.5f, 4.5f, 4.5f, 4.5f, 9f)
+                poly(c, 15f, 4.5f, 19.5f, 4.5f, 19.5f, 9f)
+                poly(c, 19.5f, 15f, 19.5f, 19.5f, 15f, 19.5f)
+                poly(c, 9f, 19.5f, 4.5f, 19.5f, 4.5f, 15f)
+                text(c, "字", 12f, 12.5f, 9f)
+            }
+            MenuIcon.BLESSING -> {
+                bubble(c, 4f, 4.5f, 20f, 15.5f)
+                val p = Path()
+                p.moveTo(12f, 14f)
+                p.cubicTo(7.5f, 11f, 8f, 7.5f, 10f, 7.5f)
+                p.cubicTo(11.2f, 7.5f, 12f, 8.5f, 12f, 9.2f)
+                p.cubicTo(12f, 8.5f, 12.8f, 7.5f, 14f, 7.5f)
+                p.cubicTo(16f, 7.5f, 16.5f, 11f, 12f, 14f)
+                c.drawPath(p, paint)
+            }
+            MenuIcon.TRADITIONAL -> text(c, "繁", 12f, 12.5f, 17f)
+            MenuIcon.OFFLINE_VOICE -> {
+                paint.pathEffect = DashPathEffect(floatArrayOf(2.4f, 2f), 0f)
+                c.drawCircle(12f, 12f, 8.5f, paint)
+                paint.pathEffect = null
+                mic(c, 12f, 7f, 4f, 6.5f)
+            }
+            MenuIcon.CROSS_SCREEN -> {
+                box(c, 9.5f, 4f, 20.5f, 15f, 2.5f)
+                box(c, 3.5f, 9f, 14.5f, 20f, 2.5f)
+                mic(c, 9f, 11.5f, 3.4f, 4.5f)
+            }
+            MenuIcon.NIGHT -> {
+                val p = Path()
+                p.addArc(RectF(4f, 3f, 20f, 19f), 40f, 280f)
+                p.arcTo(RectF(8.5f, 1.5f, 23.5f, 16.5f), -56f, -230f, false)
+                p.close()
+                c.drawPath(p, paint)
+            }
+            MenuIcon.KEYBOARD_ADJUST -> {
+                box(c, 4f, 4f, 20f, 20f, 3.5f)
+                line(c, 9f, 15f, 15f, 9f)
+                poly(c, 11f, 8.8f, 15.2f, 8.8f, 15.2f, 13f)
+                poly(c, 13f, 15.2f, 8.8f, 15.2f, 8.8f, 11f)
+            }
+            MenuIcon.SOUND -> {
+                poly(c, 4f, 10f, 8f, 10f, 13f, 6f, 13f, 18f, 8f, 14f, 4f, 14f, close = true)
+                poly(c, 16f, 9f, 18f, 12f, 16f, 15f)
+                poly(c, 18.8f, 7f, 21f, 12f, 18.8f, 17f)
+            }
+            MenuIcon.FONT_SIZE -> { box(c, 4.5f, 4.5f, 19.5f, 19.5f, 3.5f); text(c, "T", 12f, 12.5f, 10f) }
+            MenuIcon.TOOLBAR -> {
+                box(c, 4f, 5f, 20f, 19f, 3f)
+                line(c, 4f, 9.5f, 20f, 9.5f)
+                line(c, 12f, 12f, 12f, 17f); line(c, 9.5f, 14.5f, 14.5f, 14.5f)
+            }
+            MenuIcon.GAME -> {
+                box(c, 3.5f, 8f, 20.5f, 17.5f, 4.5f)
+                line(c, 8f, 10.8f, 8f, 14.8f); line(c, 6f, 12.8f, 10f, 12.8f)
+                c.drawCircle(16f, 12.8f, 1.7f, paint)
+            }
+            MenuIcon.LANGUAGE -> {
+                c.drawCircle(12f, 12f, 8f, paint)
+                c.drawOval(RectF(8f, 4f, 16f, 20f), paint)
+                line(c, 4f, 12f, 20f, 12f)
+            }
+            MenuIcon.MODE -> {
+                box(c, 4f, 4f, 20f, 20f, 3.5f)
+                line(c, 8f, 10f, 15.5f, 10f); poly(c, 13.5f, 8f, 15.8f, 10f, 13.5f, 12f)
+                line(c, 16f, 14.5f, 8.5f, 14.5f); poly(c, 10.5f, 12.5f, 8.2f, 14.5f, 10.5f, 16.5f)
+            }
+            MenuIcon.SETTINGS -> {
+                val p = Path()
+                for (i in 0 until 16) {
+                    val r = if (i % 2 == 0) 8.6f else 6.8f
+                    val a = Math.toRadians(i * 22.5 - 90)
+                    val x = 12 + r * kotlin.math.cos(a).toFloat()
+                    val y = 12 + r * kotlin.math.sin(a).toFloat()
+                    if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
+                }
+                p.close()
+                c.drawPath(p, paint)
+                c.drawCircle(12f, 12f, 3.1f, paint)
+            }
+            MenuIcon.TRANSPARENCY -> {
+                box(c, 4f, 4f, 20f, 20f, 3.5f)
+                line(c, 8.5f, 15.5f, 15.5f, 8.5f)
+                c.drawCircle(8.5f, 15.5f, 2f, paint)
+                c.drawCircle(15.5f, 8.5f, 2f, paint)
+            }
+            MenuIcon.CUSTOM_PHRASE -> {
+                box(c, 8.5f, 4f, 20f, 15.5f, 2.5f)
+                box(c, 4f, 8.5f, 15.5f, 20f, 2.5f)
+                text(c, "A", 8f, 14.8f, 7.5f)
+                line(c, 11.5f, 12.5f, 14f, 12.5f); line(c, 11.5f, 15.5f, 14f, 15.5f)
+            }
+            MenuIcon.PRIVACY -> {
+                val p = Path()
+                p.moveTo(12f, 3.5f); p.lineTo(19f, 6f); p.lineTo(19f, 12f)
+                p.cubicTo(19f, 16.5f, 15.8f, 19.2f, 12f, 20.5f)
+                p.cubicTo(8.2f, 19.2f, 5f, 16.5f, 5f, 12f)
+                p.lineTo(5f, 6f); p.close()
+                c.drawPath(p, paint)
+                poly(c, 9.2f, 12f, 11.2f, 14f, 15f, 9.8f)
+            }
+            MenuIcon.FEEDBACK -> {
+                bubble(c, 4f, 4.5f, 20f, 15.5f)
+                text(c, "?", 12f, 10.8f, 10f)
+            }
+            MenuIcon.RETURN -> {
+                poly(c, 10f, 5f, 5f, 10f, 10f, 15f)
+                val p = Path()
+                p.moveTo(5f, 10f); p.lineTo(14f, 10f)
+                p.quadTo(19f, 10f, 19f, 15.5f)
+                c.drawPath(p, paint)
+            }
+            MenuIcon.AVATAR -> {
+                c.drawCircle(12f, 9.2f, 3.1f, paint)
+                c.drawArc(RectF(6f, 12.5f, 18f, 21f), 180f, 180f, false, paint)
+            }
+            MenuIcon.KEYBOARD -> {
+                box(c, 3f, 6f, 21f, 18f, 2.5f)
+                for (x in listOf(6.5f, 9.8f, 13.1f, 16.4f)) {
+                    c.drawCircle(x, 10f, 0.8f, fill)
+                    c.drawCircle(x, 13f, 0.8f, fill)
+                }
+                line(c, 8f, 16f, 16f, 16f)
+            }
+            MenuIcon.CLIPBOARD -> {
+                box(c, 8.5f, 4f, 20.5f, 16f, 2.5f)
+                box(c, 3.5f, 8f, 15.5f, 20f, 2.5f)
+                line(c, 6.5f, 12f, 12.5f, 12f); line(c, 6.5f, 15.5f, 12.5f, 15.5f)
+            }
+        }
+    }
+}
+
+/** 四格菜单面板：4 列滚动，细线图标+灰字，顶栏头像+颜拓+返回，只占键盘区。 */
 object MenuPanel {
-    private var nightOn = false
     private var overlay: View? = null
     private val items = listOf(
-        "〈I〉" to "编辑", "🎙" to "语音", "👕" to "皮肤", "T" to "字体",
-        "A" to "词库", "💬" to "常用语", "🤖" to "助手", "💬" to "面对面翻译",
-        "Biu" to "BiuBiu神器", "字" to "拍照输入", "♡" to "祝福语", "繁" to "繁体输入",
-        "🎙" to "离线语音", "📱" to "跨屏输入", "☾" to "夜间模式", "⤢" to "键盘调节",
-        "🔊" to "音效与振动", "T" to "字体大小", "⊞" to "定制工具栏", "🎮" to "游戏键盘",
-        "🌐" to "语言切换", "⇄" to "模式切换", "⚙" to "设置", "◐" to "键盘透明度",
-        "A≡" to "个性短语", "🛡" to "隐私输入", "?" to "意见反馈",
+        MenuIcon.EDIT to "编辑", MenuIcon.VOICE to "语音",
+        MenuIcon.SKIN to "皮肤", MenuIcon.FONT to "字体",
+        MenuIcon.DICT to "词库", MenuIcon.PHRASE to "常用语",
+        MenuIcon.ASSISTANT to "Mara 助手", MenuIcon.FACE_TRANSLATE to "面对面翻译",
+        MenuIcon.BIU to "BiuBiu神器", MenuIcon.PHOTO to "拍照输入",
+        MenuIcon.BLESSING to "祝福语", MenuIcon.TRADITIONAL to "繁体输入",
+        MenuIcon.OFFLINE_VOICE to "离线语音", MenuIcon.CROSS_SCREEN to "跨屏输入",
+        MenuIcon.NIGHT to "夜间模式", MenuIcon.KEYBOARD_ADJUST to "键盘调节",
+        MenuIcon.SOUND to "音效与振动", MenuIcon.FONT_SIZE to "字体大小",
+        MenuIcon.TOOLBAR to "定制工具栏", MenuIcon.GAME to "游戏键盘",
+        MenuIcon.LANGUAGE to "语言切换", MenuIcon.MODE to "模式切换",
+        MenuIcon.SETTINGS to "设置", MenuIcon.TRANSPARENCY to "键盘透明度",
+        MenuIcon.CUSTOM_PHRASE to "个性短语", MenuIcon.PRIVACY to "隐私输入",
+        MenuIcon.FEEDBACK to "意见反馈",
     )
 
-    fun isShowing() = overlay != null
+    fun isShowing() = overlay?.parent != null
 
     fun dismiss() {
         (overlay?.parent as? ViewGroup)?.removeView(overlay)
@@ -57,23 +336,35 @@ object MenuPanel {
     }
 
     fun toggle(service: TrimeInputMethodService) {
-        if (overlay != null) { dismiss(); return }
+        if (isShowing()) { dismiss(); return }
+        overlay = null // 旧面板已被换掉的 InputView 带走，别误判成还在显示
+        KeyboardSelectPanel.dismiss()
+        TranslateBar.dismiss()
         fun dp(v: Float) = dpOf(service, v)
         val root = LinearLayout(service).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(0xFFEEEFF3.toInt())
         }
+        // 顶栏照截图：圆形头像 + 颜拓，右侧返回箭头。
         val header = LinearLayout(service).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(20f), dp(14f), dp(20f), dp(6f))
+            setPadding(dp(20f), dp(12f), dp(14f), dp(4f))
         }
-        header.addView(TextView(service).apply {
-            text = "颜拓"; textSize = 19f; setTextColor(0xFF55565A.toInt())
-            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        header.addView(MenuIconView(service, MenuIcon.AVATAR).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(0xFFE2E4EA.toInt())
+                setStroke(dp(1f), 0xFFD5D7DE.toInt())
+            }
+            layoutParams = LinearLayout.LayoutParams(dp(34f), dp(34f))
         })
         header.addView(TextView(service).apply {
-            text = "↩"; textSize = 22f; setTextColor(0xFF8E8E93.toInt())
+            text = "颜拓"; textSize = 17f; setTextColor(0xFF55565A.toInt())
             setPadding(dp(12f), 0, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        })
+        header.addView(MenuIconView(service, MenuIcon.RETURN).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(42f), dp(34f))
             setOnClickListener { dismiss() }
         })
         root.addView(header)
@@ -81,24 +372,28 @@ object MenuPanel {
         for ((icon, label) in items) {
             val cell = LinearLayout(service).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-                setPadding(0, dp(16f), 0, dp(16f))
+                setPadding(0, dp(7f), 0, dp(7f))
                 layoutParams = GridLayout.LayoutParams().apply {
                     width = 0; columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
                 }
                 setOnClickListener { onItem(service, label) }
             }
-            cell.addView(TextView(service).apply {
-                text = icon; textSize = 26f; gravity = Gravity.CENTER
-                setTextColor(0xFF55565A.toInt())
+            // 图标照截图约 55px（截图宽 921px）：30dp 画布内 24 单位字形。
+            cell.addView(MenuIconView(service, icon).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(27f), dp(27f))
             })
             cell.addView(TextView(service).apply {
-                text = label; textSize = 13f; gravity = Gravity.CENTER
+                text = label; textSize = 12f; gravity = Gravity.CENTER
                 setTextColor(0xFF9A9AA0.toInt())
-                setPadding(0, dp(6f), 0, 0)
+                setPadding(0, dp(4f), 0, 0)
             })
             grid.addView(cell)
         }
-        root.addView(ScrollView(service).apply { addView(grid) })
+        root.addView(ScrollView(service).apply {
+            isVerticalScrollBarEnabled = false
+            layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
+            addView(grid)
+        })
         if (service.attachOverlay(root, topOnly = false)) overlay = root
     }
 
@@ -110,18 +405,31 @@ object MenuPanel {
             "面对面翻译" -> { dismiss(); TranslateBar.toggle(service) }
             "繁体输入" -> {
                 dismiss()
-                service.toggleRimeOption("s2t") { on ->
-                    toast(service, if (on) "繁体输入已开" else "繁体输入已关")
+                // simplification 语义是反的：开=简体输出，关=繁体输出。
+                service.toggleRimeOption("simplification") { simplified ->
+                    toast(service, if (simplified) "繁体输入已关" else "繁体输入已开")
                 }
             }
             "夜间模式" -> {
                 dismiss()
-                val dark = nightOn
-                runCatching {
-                    ColorManager.setColorScheme(if (dark) "default" else "mi_dark")
+                // 以 ColorManager 当前生效方案为真相源，不自己记一个会漂移的开关：
+                // 系统深色/设置里改过方案后，这里读到的仍是真的。
+                val schemes = runCatching { ThemeManager.activeTheme.presetColorSchemes }
+                    .getOrNull()
+                val darkScheme = schemes?.get("mi_dark")
+                if (darkScheme == null) {
+                    toast(service, "夜间模式暂无")
+                } else {
+                    val dark = runCatching { ColorManager.activeColorScheme == darkScheme }
+                        .getOrDefault(false)
+                    runCatching {
+                        // 手动切换就别再跟随系统，否则白天选深色会被解析器弹回浅色。
+                        ThemeManager.prefs.followSystemDayNight.setValue(false)
+                        ColorManager.setColorScheme(if (dark) "default" else "mi_dark")
+                    }.onSuccess {
+                        toast(service, if (dark) "夜间模式已关" else "夜间模式已开")
+                    }.onFailure { toast(service, "夜间模式切换失败") }
                 }
-                nightOn = !dark
-                toast(service, if (dark) "夜间模式已关" else "夜间模式已开")
             }
             "语言切换" -> {
                 dismiss()
@@ -130,11 +438,24 @@ object MenuPanel {
                 }
             }
             "模式切换" -> { dismiss(); KeyboardSelectPanel.toggle(service) }
-            "游戏键盘" -> { dismiss(); service.switchKeyboard("func") }
+            // 没有真游戏布局就说暂无，别拿 func 键盘冒充。
+            "游戏键盘" -> toast(service, "游戏键盘暂无")
             "隐私输入" -> {
                 dismiss()
-                service.toggleRimeOption("user_predict_off") { on ->
-                    toast(service, if (on) "隐私输入已开，不再联想学习" else "隐私输入已关")
+                // 没有 user_predict_off 这个 rime 选项，拨它等于撒谎。
+                // 真关：剪贴板收集、剪贴板建议条、内联建议；toast 只说真做到的。
+                val sp = service.getSharedPreferences("menu_panel", android.content.Context.MODE_PRIVATE)
+                val on = !sp.getBoolean("privacy_on", false)
+                sp.edit().putBoolean("privacy_on", on).apply()
+                val prefs = AppPrefs.defaultInstance()
+                if (on) {
+                    prefs.clipboard.clipboardListening.setValue(false)
+                    prefs.clipboard.clipboardSuggestion.setValue(false)
+                    prefs.general.inlineSuggestions.setValue(false)
+                    toast(service, "隐私输入已开：剪贴板收集与建议条已关")
+                } else {
+                    prefs.general.inlineSuggestions.setValue(true)
+                    toast(service, "隐私输入已关")
                 }
             }
             "祝福语" -> { dismiss(); showBlessings(service) }
@@ -159,9 +480,15 @@ object MenuPanel {
                     )
                 }.onFailure { toast(service, "打不开反馈页") }
             }
-            "皮肤", "字体", "词库", "键盘调节", "音效与振动", "字体大小",
-            "定制工具栏", "键盘透明度", "设置",
-            -> { dismiss(); openSettings(service) }
+            // 皮肤=键盘样式页（主题/配色）；字体/字体大小/键盘透明度没有独立设置项，
+            // 都在主题文件里定义，最接近的就是键盘样式页。
+            "皮肤", "字体", "字体大小", "键盘透明度" ->
+                { dismiss(); openSettings(service, NavigationRoute.Theme) }
+            "词库" -> { dismiss(); openSettings(service, NavigationRoute.UserDict) }
+            // 音效与振动、隐藏输入工具栏（定制工具栏最接近项）都在虚拟键盘页。
+            "键盘调节", "音效与振动", "定制工具栏" ->
+                { dismiss(); openSettings(service, NavigationRoute.VirtualKeyboard) }
+            "设置" -> { dismiss(); openSettings(service) }
             else -> toast(service, "$label 暂无")
         }
     }
@@ -195,14 +522,18 @@ object KeyboardSelectPanel {
         "半" to "半屏手写", "全" to "全屏手写", "㇏" to "笔画输入", "生" to "生僻字",
     )
 
+    fun isShowing() = overlay?.parent != null
+
     fun dismiss() {
         (overlay?.parent as? ViewGroup)?.removeView(overlay)
         overlay = null
     }
 
     fun toggle(service: TrimeInputMethodService) {
-        if (overlay != null) { dismiss(); return }
+        if (isShowing()) { dismiss(); return }
+        overlay = null
         MenuPanel.dismiss()
+        TranslateBar.dismiss()
         fun dp(v: Float) = dpOf(service, v)
         val root = LinearLayout(service).apply {
             orientation = LinearLayout.VERTICAL
@@ -223,18 +554,25 @@ object KeyboardSelectPanel {
         })
         root.addView(header)
         val grid = GridLayout(service).apply { columnCount = 4 }
+        // 选中态读真相：当前键盘 id + ascii_mode，不写死 26 键拼音。
+        val currentId = KeyboardWindow.currentKeyboardId
+        val ascii = service.isAsciiMode()
         for ((icon, label) in items) {
-            val selected = label == "26键拼音"
+            val selected = when (label) {
+                "26键英文" -> ascii || currentId == "letter"
+                "26键拼音" -> !ascii && (currentId == "default" || currentId.isEmpty())
+                else -> false
+            }
             val cell = LinearLayout(service).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-                setPadding(0, dp(18f), 0, dp(18f))
+                setPadding(dp(6f), dp(10f), dp(6f), dp(10f))
                 layoutParams = GridLayout.LayoutParams().apply {
                     width = 0; columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
                 }
                 setOnClickListener { onItem(service, label) }
             }
             cell.addView(TextView(service).apply {
-                text = icon; textSize = 20f; gravity = Gravity.CENTER
+                text = icon; textSize = 17f; gravity = Gravity.CENTER
                 setTextColor(if (selected) 0xFF2E7CF6.toInt() else 0xFF55565A.toInt())
                 background = GradientDrawable().apply {
                     cornerRadius = dp(8f).toFloat()
@@ -243,7 +581,7 @@ object KeyboardSelectPanel {
                         if (selected) 0xFF2E7CF6.toInt() else 0xFF55565A.toInt(),
                     )
                 }
-                setPadding(dp(10f), dp(8f), dp(10f), dp(8f))
+                setPadding(dp(8f), dp(7f), dp(8f), dp(7f))
             })
             cell.addView(TextView(service).apply {
                 text = label; textSize = 13f; gravity = Gravity.CENTER
@@ -252,15 +590,21 @@ object KeyboardSelectPanel {
             })
             grid.addView(cell)
         }
-        root.addView(grid)
+        // 小屏/横屏下 8 项可能放不下，套滚动，别把下面一排裁掉点不到。
+        root.addView(ScrollView(service).apply { addView(grid) })
         if (service.attachOverlay(root, topOnly = false)) overlay = root
     }
 
     private fun onItem(service: TrimeInputMethodService, label: String) {
         when (label) {
+            "9键拼音" -> {
+                dismiss()
+                service.switchSchema("wanxiang_t9")
+            }
             "26键拼音" -> {
                 dismiss()
                 service.setRimeOption("ascii_mode", false)
+                service.switchSchema("wanxiang")
                 service.switchKeyboard("default")
             }
             "26键英文" -> {
@@ -270,8 +614,9 @@ object KeyboardSelectPanel {
             }
             "生僻字" -> {
                 dismiss()
-                service.setRimeOption("charset_filter", false)
-                toast(service, "大字集已开，生僻字可打")
+                service.toggleRimeOption("extended_charset") { on ->
+                    toast(service, if (on) "大字集已开，生僻字可打" else "大字集已关")
+                }
             }
             else -> toast(service, "$label 暂无")
         }
@@ -289,27 +634,58 @@ object TranslateBar {
     private var bypass = false
     private var textView: TextView? = null
     private var dirView: TextView? = null
+    private var translateButton: TextView? = null
+    private var translating = false
+    // 代次：每次关闭/取消 +1，迟到的翻译结果凭代次作废，取消后绝不上屏。
+    private var generation = 0
 
-    fun isActive() = overlay != null
+    fun isActive(): Boolean {
+        if (overlay != null && overlay?.parent == null) dismiss() // 面板已被换掉的 InputView 带走
+        return overlay != null
+    }
 
     /** 输入法上屏时先问这里：翻译模式下字进条里。 */
     fun capture(text: String): Boolean {
-        if (overlay == null || bypass) return false
+        if (!isActive() || bypass) return false
         buffer.append(text)
         refresh()
         return true
     }
 
+    /** 退格拦截：删 buffer 最后一个完整字符（代理对/组合字不删半个）。 */
+    fun handleBackspace(clearAll: Boolean = false): Boolean {
+        if (!isActive()) return false
+        if (clearAll) {
+            buffer = StringBuilder()
+        } else if (buffer.isNotEmpty()) {
+            val end = buffer.length
+            val start = Character.offsetByCodePoints(buffer, end, -1)
+            buffer.delete(start, end)
+        }
+        refresh()
+        return true
+    }
+
+    /** 回车拦截：触发翻译，不把回车送进编辑框。 */
+    fun handleReturn(service: TrimeInputMethodService): Boolean {
+        if (!isActive()) return false
+        translate(service)
+        return true
+    }
+
     fun dismiss() {
+        generation++
+        translating = false
         (overlay?.parent as? ViewGroup)?.removeView(overlay)
         overlay = null
         buffer = StringBuilder()
         textView = null
         dirView = null
+        translateButton = null
     }
 
     fun toggle(service: TrimeInputMethodService) {
-        if (overlay != null) { dismiss(); return }
+        if (isActive()) { dismiss(); return }
         MenuPanel.dismiss()
         KeyboardSelectPanel.dismiss()
         fun dp(v: Float) = dpOf(service, v)
@@ -328,7 +704,9 @@ object TranslateBar {
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         }
         dirView = TextView(service).apply {
-            text = "中→英 ▾"; textSize = 15f; setTextColor(Color.WHITE)
+            // 按当前方向初始化，别每次重开都显示中→英、实际却是英→中。
+            text = if (zhToEn) "中→英 ▾" else "英→中 ▾"
+            textSize = 15f; setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
                 cornerRadius = dp(16f).toFloat()
@@ -341,7 +719,7 @@ object TranslateBar {
             }
         }
         pill.addView(dirView)
-        pill.addView(TextView(service).apply {
+        translateButton = TextView(service).apply {
             text = "译"; textSize = 16f; setTextColor(0xFF333338.toInt())
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
@@ -353,9 +731,10 @@ object TranslateBar {
                 marginStart = dp(8f)
             }
             setOnClickListener { translate(service) }
-        })
+        }
+        pill.addView(translateButton)
         textView = TextView(service).apply {
-            text = "在此输入要翻译的语句"; textSize = 15f
+            text = "在此输入要翻译的语句"; textSize = 14f
             setTextColor(0xFFB9BCC3.toInt())
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.START
@@ -366,12 +745,7 @@ object TranslateBar {
         pill.addView(TextView(service).apply {
             text = "⌫"; textSize = 17f; setTextColor(0xFF8E8E93.toInt())
             setPadding(dp(8f), dp(4f), dp(2f), dp(4f))
-            setOnClickListener {
-                if (buffer.isNotEmpty()) {
-                    buffer.deleteCharAt(buffer.length - 1)
-                    refresh()
-                }
-            }
+            setOnClickListener { handleBackspace() }
         })
         root.addView(pill)
         root.addView(TextView(service).apply {
@@ -379,7 +753,7 @@ object TranslateBar {
             setPadding(dp(14f), dp(6f), dp(2f), dp(6f))
             setOnClickListener { dismiss() }
         })
-        if (service.attachOverlay(root, topOnly = true)) overlay = root
+        if (service.attachOverlay(root, topOnly = true, heightDp = 56)) overlay = root
     }
 
     private fun refresh() {
@@ -395,22 +769,53 @@ object TranslateBar {
     }
 
     private fun translate(service: TrimeInputMethodService) {
+        if (translating) return // 防重复点：一次只飞一个请求
         val query = buffer.toString().trim()
         if (query.isEmpty()) { toast(service, "先打要翻译的话"); return }
+        if (query.length > 500) {
+            toast(service, "一次最多翻译500字，请删减")
+            return
+        }
+        translating = true
+        translateButton?.alpha = 0.4f
+        val gen = generation
+        val zh = zhToEn
         textView?.text = "翻译中..."
         Thread {
             val result = runCatching {
-                val pair = if (zhToEn) "zh-CN|en" else "en|zh-CN"
+                val pair = if (zh) "zh-CN|en" else "en|zh-CN"
                 val url = "https://api.mymemory.translated.net/get?q=" +
                     URLEncoder.encode(query, "UTF-8") + "&langpair=" + pair
                 val conn = URL(url).openConnection() as HttpURLConnection
-                conn.connectTimeout = 10000
-                conn.readTimeout = 15000
-                val body = conn.inputStream.bufferedReader().readText()
-                JSONObject(body).getJSONObject("responseData")
-                    .getString("translatedText")
+                try {
+                    conn.connectTimeout = 10000
+                    conn.readTimeout = 15000
+                    check(conn.responseCode == 200) { "HTTP ${conn.responseCode}" }
+                    val json = JSONObject(conn.inputStream.bufferedReader().readText())
+                    // MyMemory 把限额/警告塞进 translatedText 且 responseStatus 非 200，
+                    // 不校验就会把英文警告原样打进输入框。
+                    val status = json.optString("responseStatus")
+                    check(status == "200") { "MyMemory status=$status" }
+                    val text = json.getJSONObject("responseData")
+                        .getString("translatedText").trim()
+                    val upper = text.uppercase()
+                    check(
+                        !upper.startsWith("MYMEMORY WARNING") &&
+                            !upper.contains("QUERY LENGTH LIMIT EXCEEDED") &&
+                            !upper.contains("YOU USED ALL AVAILABLE FREE TRANSLATIONS") &&
+                            !upper.startsWith("INVALID") &&
+                            !upper.startsWith("NO QUERY SPECIFIED"),
+                    ) { "MyMemory warning" }
+                    text
+                } finally {
+                    conn.disconnect()
+                }
             }.getOrNull()
             android.os.Handler(android.os.Looper.getMainLooper()).post {
+                // 代次对不上 = 已取消/关闭：迟到结果直接丢弃，不上屏、不弹 toast。
+                if (gen != generation || overlay == null) return@post
+                translating = false
+                translateButton?.alpha = 1f
                 if (result.isNullOrBlank()) {
                     refresh()
                     toast(service, "翻译失败，检查网络再试")

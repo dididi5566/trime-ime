@@ -1,0 +1,314 @@
+package com.osfans.trime.screenshot
+
+import android.app.Activity
+import android.app.Application
+import android.content.Context
+import android.content.ContextWrapper
+import android.view.View
+import android.widget.FrameLayout
+import androidx.test.core.app.ApplicationProvider
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.osfans.trime.TrimeApplication
+import com.osfans.trime.core.CandidateProto
+import com.osfans.trime.core.Candidates
+import com.osfans.trime.core.CompositionProto
+import com.osfans.trime.core.KeyModifiers
+import com.osfans.trime.core.KeyValue
+import com.osfans.trime.core.RimeApi
+import com.osfans.trime.core.RimeMessage
+import com.osfans.trime.core.RimeSchema
+import com.osfans.trime.core.SchemaItem
+import com.osfans.trime.core.StatusProto
+import com.osfans.trime.core.data.DataManager
+import com.osfans.trime.daemon.RimeDaemon
+import com.osfans.trime.daemon.RimeSession
+import com.osfans.trime.data.db.CollectionHelper
+import com.osfans.trime.data.prefs.AppPrefs
+import com.osfans.trime.data.theme.ColorManager
+import com.osfans.trime.data.theme.ThemeTestSupport
+import com.osfans.trime.ime.core.InputView
+import com.osfans.trime.ime.core.TrimeInputMethodService
+import com.osfans.trime.util.KeyboardSelectPanel
+import com.osfans.trime.util.MenuPanel
+import com.osfans.trime.util.TranslateBar
+import com.osfans.trime.util.VoiceInput
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.runBlocking
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.util.zip.ZipFile
+
+/**
+ * 无真机/无模拟器截图自查：Robolectric Native Graphics 真实绘制 View，Roborazzi 出 PNG。
+ *
+ * 规格对齐她的手机截图（921x2048，键盘区 y=1230 起，高 818px）：
+ * 截图是 1080x2400 按 0.8528 缩放；密度取 440dpi（2.75），宽 1080/2.75=392.7dp。
+ * 渲染直接用截图坐标系：宽 921px，density=921/392.7=2.345 px/dp，
+ * fontScale=1.0（scaledDensity=density），键盘区高 818px。这样 PNG 与她的截图
+ * 键盘区逐像素同尺寸，可直接重叠对照，差 0px。
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], application = Application::class, qualifiers = "zh-rCN-w393dp-h873dp-xxhdpi")
+class KeyboardScreenshotTest {
+
+    companion object {
+        const val W = 921
+        const val H = 818
+        const val DENSITY = 921f / 392.7f // 2.345 px/dp，截图坐标系
+        val OUT = File("/home/hatch/workspace/input-method/screenshots")
+    }
+
+    private lateinit var app: Application
+    private lateinit var activity: Activity
+    private lateinit var service: FakeService
+    private lateinit var inputView: InputView
+    private lateinit var host: FrameLayout
+
+    class FakeService : TrimeInputMethodService() {
+        var inputViewRef: InputView? = null
+        override fun attachOverlay(view: View, topOnly: Boolean, heightDp: Int?): Boolean {
+            val iv = inputViewRef ?: return false
+            iv.attachOverlay(view, topOnly, heightDp)
+            return true
+        }
+        override fun attachVoiceOverlay(view: View): Boolean {
+            val iv = inputViewRef ?: return false
+            iv.attachVoiceOverlay(view)
+            return true
+        }
+        override fun switchKeyboard(id: String) { inputViewRef?.switchKeyboard(id) }
+        override fun showClipboard(tab: Int) { inputViewRef?.showClipboard(tab) }
+    }
+
+    // RimeSchema 构造会调 native，截图测试用 Unsafe 绕过构造
+    private fun fakeSchema(): RimeSchema {
+            val unsafeClass = Class.forName("sun.misc.Unsafe")
+            val f = unsafeClass.getDeclaredField("theUnsafe").apply { isAccessible = true }
+            val unsafe = f.get(null)
+        val schema = unsafeClass.getMethod("allocateInstance", Class::class.java)
+            .invoke(unsafe, RimeSchema::class.java) as RimeSchema
+        RimeSchema::class.java.getDeclaredField("schemaId")
+            .apply { isAccessible = true }.set(schema, "wanxiang")
+        RimeSchema::class.java.getDeclaredField("alphabet")
+            .apply { isAccessible = true }.set(schema, "abcdefghijklmnopqrstuvwxyz")
+        RimeSchema::class.java.getDeclaredField("switches")
+            .apply { isAccessible = true }.set(schema, emptyList<RimeSchema.Switch>())
+        return schema
+    }
+
+    private inner class FakeApi : RimeApi {
+        override val messageFlow: SharedFlow<RimeMessage<*>> = MutableSharedFlow()
+        override val isReady = true
+        override val schemaCached = fakeSchema()
+        override val statusCached = StatusProto(isComposing = false, isAsciiMode = false)
+        override val compositionCached = CompositionProto()
+        override val hasMenu = false
+        override val paging = false
+        override suspend fun isEmpty() = true
+        override suspend fun deploy() {}
+        override suspend fun updateConfig() {}
+        override suspend fun syncUserData() = true
+        override suspend fun processKey(value: Int, modifiers: UInt, isVirtual: Boolean) = true
+        override suspend fun processKey(value: KeyValue, modifiers: KeyModifiers, isVirtual: Boolean) = true
+        override suspend fun simulateKeySequence(sequence: String) = true
+        override suspend fun selectCandidate(idx: Int, global: Boolean) = true
+        override suspend fun deleteCandidate(idx: Int, global: Boolean) = true
+        override suspend fun changeCandidatePage(backward: Boolean) = true
+        override suspend fun moveCursorPos(position: Int) {}
+        override suspend fun availableSchemata() = arrayOf<SchemaItem>()
+        override suspend fun enabledSchemata() = arrayOf<SchemaItem>()
+        override suspend fun setEnabledSchemata(schemaIds: Array<String>) = true
+        override suspend fun selectedSchemata() = arrayOf<SchemaItem>()
+        override suspend fun selectedSchemaId() = "wanxiang"
+        override suspend fun selectSchema(schemaId: String) = true
+        override suspend fun currentSchema() = fakeSchema()
+        override suspend fun commitComposition() = true
+        override suspend fun clearComposition() {}
+        override suspend fun getRawInput() = ""
+        override suspend fun setRuntimeOption(option: String, value: Boolean) {}
+        override suspend fun getRuntimeOption(option: String) = false
+        override suspend fun setNullInputType(value: Boolean) {}
+        override suspend fun getCandidates(startIndex: Int, limit: Int) = arrayOf<CandidateProto>()
+        override suspend fun setCandidatePagingMode(enabled: Boolean) {}
+    }
+
+    private class FakeSession(private val api: RimeApi) : RimeSession {
+        override fun <T> run(block: suspend RimeApi.() -> T): T = runBlocking { api.block() }
+        override suspend fun <T> runOnReady(block: suspend RimeApi.() -> T): T = api.block()
+        override fun runIfReady(block: suspend RimeApi.() -> Unit) { runBlocking { api.block() } }
+        override val lifecycleScope: CoroutineScope = CoroutineScope(Dispatchers.Main)
+    }
+
+    private fun applyPhoneMetrics(ctx: Context) {
+        val dm = ctx.resources.displayMetrics
+        dm.density = DENSITY
+        dm.scaledDensity = DENSITY // fontScale 1.0
+        dm.densityDpi = (DENSITY * 160).toInt()
+        dm.widthPixels = W
+        dm.heightPixels = 2048
+        val cfg = ctx.resources.configuration
+        cfg.densityDpi = dm.densityDpi
+        cfg.fontScale = 1.0f
+        cfg.screenWidthDp = 393
+        cfg.screenHeightDp = 873
+    }
+
+    @Before
+    fun setUp() {
+        app = ApplicationProvider.getApplicationContext()
+        applyPhoneMetrics(app)
+
+        // TrimeApplication 单例指向沙箱 Application（不跑它的 onCreate）
+        val trimeApp = TrimeApplication()
+        ContextWrapper::class.java.getDeclaredMethod("attachBaseContext", Context::class.java)
+            .apply { isAccessible = true }
+            .invoke(trimeApp, app)
+        TrimeApplication::class.java.getDeclaredField("instance")
+            .apply { isAccessible = true }
+            .set(null, trimeApp)
+
+        runCatching {
+            val kt = Class.forName("splitties.init.AppCtxKt")
+            kt.methods.first { it.name == "injectAsAppCtx" }.invoke(null, app)
+        }
+        AppPrefs.initDefault(app.getSharedPreferences("shot", Context.MODE_PRIVATE))
+        // KeyAction 等通过 RimeDaemon 取会话，塞假会话进去
+        val fakeSession = FakeSession(FakeApi())
+        @Suppress("UNCHECKED_CAST")
+        val sessions = RimeDaemon::class.java.getDeclaredField("sessions")
+            .apply { isAccessible = true }.get(RimeDaemon) as MutableMap<String, RimeSession>
+        sessions["main"] = fakeSession
+        runCatching { CollectionHelper.init(app) }
+
+        // 从 v22 包里种字体/图标/背景到 shared 目录（与真机部署后一致）
+        seedAssetsFromApk()
+
+        val theme = ThemeTestSupport.decodeThemeFile("../../repo/theme/trime-custom.trime.yaml")
+        ColorManager.attachTheme(theme)
+        ColorManager.init(app.resources.configuration)
+        val scope = ColorManager.currentScope()!!
+
+        service = FakeService()
+        ContextWrapper::class.java.getDeclaredMethod("attachBaseContext", Context::class.java)
+            .apply { isAccessible = true }
+            .invoke(service, app)
+        applyPhoneMetrics(service)
+
+        TrimeInputMethodService::class.java.getDeclaredField("rime")
+            .apply { isAccessible = true }.set(service, fakeSession)
+        inputView = InputView(service, fakeSession, scope)
+        service.inputViewRef = inputView
+
+        activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        applyPhoneMetrics(activity)
+        host = FrameLayout(activity)
+        host.addView(inputView, FrameLayout.LayoutParams(W, H))
+        activity.setContentView(host, FrameLayout.LayoutParams(W, H))
+        idle()
+    }
+
+    private fun seedAssetsFromApk() {
+        val apk = File("../../trime-ime-v22.apk")
+        if (!apk.isFile) return
+        ZipFile(apk).use { zip ->
+            val entries = zip.entries()
+            while (entries.hasMoreElements()) {
+                val e = entries.nextElement()
+                if (e.isDirectory) continue
+                val name = e.name
+                val dest = when {
+                    name.startsWith("assets/shared/fonts/") ->
+                        File(DataManager.sharedDataDir, "fonts/" + name.substringAfterLast('/'))
+                    name.startsWith("assets/shared/backgrounds/") ->
+                        File(DataManager.sharedDataDir, "backgrounds/" + name.removePrefix("assets/shared/backgrounds/"))
+                    else -> null
+                } ?: continue
+                dest.parentFile?.mkdirs()
+                zip.getInputStream(e).use { input -> dest.outputStream().use { input.copyTo(it) } }
+            }
+        }
+    }
+
+    private fun idle() {
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+    }
+
+    private fun shot(name: String) {
+        idle()
+        host.measure(
+            View.MeasureSpec.makeMeasureSpec(W, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(H, View.MeasureSpec.EXACTLY),
+        )
+        host.layout(0, 0, W, H)
+        idle()
+        OUT.mkdirs()
+        val f = File(OUT, "$name.png")
+        host.captureRoboImage(f)
+        println("SHOT $name ${f.length()}")
+    }
+
+    @Test
+    fun allStates() {
+        shot("01-main")
+
+        // 候选栏：打 ta 的候选
+        inputView.handleMessageForTest(
+            RimeMessage.CompositionMessage(CompositionProto(2, 2, 0, 2, "ta", "他")),
+        )
+        inputView.handleMessageForTest(
+            RimeMessage.BulkCandidatesMessage(
+                Candidates.Bulk(
+                    total = 8, highlighted = 0,
+                    candidates = arrayOf(
+                        CandidateProto("他", "", "1"), CandidateProto("她", "", "2"),
+                        CandidateProto("它", "", "3"), CandidateProto("𲰼", "", "4"),
+                        CandidateProto("塔", "", "5"), CandidateProto("踏", "", "6"),
+                        CandidateProto("塌", "", "7"), CandidateProto("榻", "", "8"),
+                    ),
+                ),
+            ),
+        )
+        shot("02-candidate")
+
+        inputView.switchKeyboard("number")
+        shot("03-number")
+
+        inputView.switchKeyboard("sym_mi_common")
+        shot("04-symbol")
+
+        inputView.switchKeyboard("default")
+        MenuPanel.toggle(service)
+        shot("05-menu")
+        MenuPanel.dismiss()
+
+        KeyboardSelectPanel.toggle(service)
+        shot("06-keyboard-select")
+        KeyboardSelectPanel.dismiss()
+
+        TranslateBar.toggle(service)
+        shot("07-translate")
+        TranslateBar.dismiss()
+
+        inputView.showClipboard(1)
+        shot("08-common-phrases")
+
+        inputView.switchKeyboard("default")
+        VoiceInput.showOverlay(service)
+        shot("09-voice-silence")
+        VoiceInput.bandLevels = FloatArray(57) { i -> (0.25f + 0.7f * kotlin.math.abs(kotlin.math.sin(i * 0.55f))) }
+        idle()
+        shot("10-voice-speaking")
+        VoiceInput.dismissForFinish()
+    }
+}

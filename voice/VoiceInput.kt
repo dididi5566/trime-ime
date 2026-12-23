@@ -18,6 +18,7 @@ import android.view.View
 import android.widget.LinearLayout
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
@@ -58,6 +59,24 @@ object VoiceInput {
         "https://gh-proxy.com/$ARCHIVE_URL",
         "https://ghproxy.net/$ARCHIVE_URL",
     )
+    // SenseVoice int8 模型远大于此；小于它一定是残件。
+    private const val MIN_MODEL_BYTES = 50L * 1024 * 1024
+    private const val VERIFIED_STAMP = ".verified"
+    private const val MAX_RECORD_MS = 60_000L
+
+    private fun stampMatches(dir: File, model: File, tokens: File): Boolean =
+        runCatching {
+            File(dir, VERIFIED_STAMP).readText().trim() ==
+                "${model.length()}:${model.lastModified()}:${tokens.length()}:${tokens.lastModified()}"
+        }.getOrDefault(false)
+
+    private fun writeStamp(dir: File, model: File, tokens: File) {
+        runCatching {
+            File(dir, VERIFIED_STAMP).writeText(
+                "${model.length()}:${model.lastModified()}:${tokens.length()}:${tokens.lastModified()}",
+            )
+        }
+    }
 
     private val mainHandler = Handler(Looper.getMainLooper())
     @Volatile private var recognizer: OfflineRecognizer? = null
@@ -85,8 +104,22 @@ object VoiceInput {
     @Volatile private var touchBaseY: Float? = null
     @Volatile private var volumeHintLow = false
 
-    /** 松手：结束录音并定稿上屏。 */
+    /** 松手/点面板：结束录音并定稿上屏。 */
     fun stop() { holding = false }
+
+    /** 取消：结束录音且不上屏（菜单入口没有手指可松，必须有这个出口）。 */
+    fun cancel() {
+        cancelled = true
+        holding = false
+    }
+
+    fun isRecording() = holding
+
+    /** 输入视图收起时统一收尾：取消录音、撤面板，绝不把字打进已离开的输入框。 */
+    fun dismissForFinish() {
+        if (holding) cancel()
+        hideOverlay()
+    }
 
     /** 按住说话时手指移动：上滑超过阈值取消输入（小米版同款）。 */
     fun onTouchMove(y: Float, density: Float) {
@@ -116,11 +149,37 @@ object VoiceInput {
         val dir = File(service.filesDir, "voice-model")
         val model = File(dir, "model.int8.onnx")
         val tokens = File(dir, "tokens.txt")
-        if (!model.exists() || !tokens.exists()) {
+        if (!model.exists() || !tokens.exists() ||
+            model.length() < MIN_MODEL_BYTES || tokens.length() == 0L
+        ) {
+            // 缺失或明显残缺：删掉残件走重新下载，别拿坏模型去录音。
+            model.delete(); tokens.delete(); File(dir, VERIFIED_STAMP).delete()
             downloadModel(service, dir)
             return
         }
-        record(service, model, tokens)
+        if (stampMatches(dir, model, tokens)) {
+            record(service, model, tokens)
+            return
+        }
+        // 首次/文件变过：后台校验哈希（163MB 级别不能堵主线程），
+        // 校验不过删残件重下；通过后写戳，之后凭大小+修改时间免检。
+        Toast.makeText(service, "正在校验语音模型…", Toast.LENGTH_SHORT).show()
+        thread {
+            val ok = runCatching {
+                sha256(model) == MODEL_SHA256 && sha256(tokens) == TOKENS_SHA256
+            }.getOrDefault(false)
+            mainHandler.post {
+                if (ok) {
+                    writeStamp(dir, model, tokens)
+                    record(service, model, tokens)
+                } else {
+                    model.delete(); tokens.delete(); File(dir, VERIFIED_STAMP).delete()
+                    recognizer = null
+                    Toast.makeText(service, "语音模型已损坏，重新下载", Toast.LENGTH_LONG).show()
+                    downloadModel(service, dir)
+                }
+            }
+        }
     }
 
     private fun downloadModel(service: TrimeInputMethodService, dir: File) {
@@ -151,6 +210,14 @@ object VoiceInput {
                         archive.delete()
                         check(sha256(File(dir, "model.int8.onnx")) == MODEL_SHA256) { "模型校验失败" }
                         check(sha256(File(dir, "tokens.txt")) == TOKENS_SHA256) { "词表校验失败" }
+                        writeStamp(dir, File(dir, "model.int8.onnx"), File(dir, "tokens.txt"))
+                    }.onFailure {
+                        // 失败不留残件：否则下次 exists() 为真、拿坏模型录音。
+                        File(dir, "model.int8.onnx").delete()
+                        File(dir, "tokens.txt").delete()
+                        File(dir, "model.tar.bz2").delete()
+                        File(dir, "model.tar.bz2.part").delete()
+                        File(dir, VERIFIED_STAMP).delete()
                     }.isSuccess
                     downloading = false
                     mainHandler.post {
@@ -164,6 +231,7 @@ object VoiceInput {
                 }
             }
             .setNegativeButton("取消") { _, _ -> downloading = false }
+            .setOnCancelListener { downloading = false }
             .create()
         service.showDialog(dialog)
     }
@@ -248,15 +316,16 @@ object VoiceInput {
         override fun onDraw(canvas: Canvas) {
             val d = resources.displayMetrics.density
             val cy = height / 2f
-            val span = width * 0.68f
+            // 照截图实测：57 根线横贯约占卡宽 70%（两侧留白），不是贴边满宽。
+            val span = width * 0.70f
             val x0 = (width - span) / 2f
             val nowNs = System.nanoTime()
             val dt = if (lastFrameNs == 0L) 0.016f else ((nowNs - lastFrameNs) / 1e9f).coerceIn(0.001f, 0.05f)
             lastFrameNs = nowNs
-            val dotHalf = 0.75f * d
+            val dotHalf = 0.7f * d
             val maxHalf = height * 0.34f
             paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 1.1f * d
+            paint.strokeWidth = 1.6f * d
             for (i in 0 until count) {
                 val t = i.toFloat() / (count - 1)
                 val off = i - (count - 1) / 2f
@@ -267,14 +336,17 @@ object VoiceInput {
                 val accel = (target - heights[i]) * stiffness - velocity[i] * damping
                 velocity[i] += accel * dt
                 heights[i] = (heights[i] + velocity[i] * dt).coerceAtLeast(dotHalf * 0.6f)
-                paint.color = when {
-                    t < 0.5f -> blend(0xFF3E8BFD.toInt(), 0xFF37C5ED.toInt(), t * 2f)
-                    else -> blend(0xFF37C5ED.toInt(), 0xFFB04FD8.toInt(), (t - 0.5f) * 2f)
-                }
+                paint.color = barColors[i]
                 val x = x0 + span * t
                 canvas.drawLine(x, cy - heights[i], x, cy + heights[i], paint)
             }
             postInvalidateOnAnimation()
+        }
+        // 每根线的颜色只跟位置有关，预计算，别每帧现算。
+        private val barColors = IntArray(count) { i ->
+            val t = i.toFloat() / (count - 1)
+            if (t < 0.5f) blend(0xFF3E8BFD.toInt(), 0xFF2FC3E6.toInt(), t * 2f)
+            else blend(0xFF2FC3E6.toInt(), 0xFFA64FD0.toInt(), (t - 0.5f) * 2f)
         }
         private fun blend(a: Int, b: Int, t: Float): Int {
             fun ch(c: Int, shift: Int) = (c shr shift) and 0xFF
@@ -290,7 +362,7 @@ object VoiceInput {
      * 顶部居中「倾听中...」，中间细声纹，下方音量提示与「上滑取消输入」，
      * 底部左右图标栏保留（面板不盖到底）；识别文字只在输入框实时出，不在面板重复。
      */
-    private fun showOverlay(service: TrimeInputMethodService) {
+    internal fun showOverlay(service: TrimeInputMethodService) {
         mainHandler.post {
             if (overlay != null) return@post
             val d = service.resources.displayMetrics.density
@@ -299,18 +371,20 @@ object VoiceInput {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
                 background = GradientDrawable().apply {
-                    cornerRadius = 14f * d; setColor(0xFFFFFFFF.toInt())
+                    // 照截图实测（393dp 宽基准）：边距约 20dp、圆角约 11dp，
+                    // 卡顶距键盘区顶约 5dp、卡底距图标栏顶约 60dp（露出最后一排浅框）。
+                    cornerRadius = 11f * d; setColor(0xFFFFFFFF.toInt())
                 }
                 layoutParams = FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT,
                     FrameLayout.LayoutParams.MATCH_PARENT,
                 ).apply {
-                    leftMargin = dp(17f); rightMargin = dp(17f)
-                    topMargin = dp(10f); bottomMargin = dp(66f)
+                    leftMargin = dp(20f); rightMargin = dp(20f)
+                    topMargin = dp(5f); bottomMargin = dp(60f)
                 }
             }
             val title = TextView(service).apply {
-                text = "倾听中..."; setTextColor(0xFF8E8E93.toInt()); textSize = 16f
+                text = "倾听中..."; setTextColor(0xFF6E6E73.toInt()); textSize = 16f
                 gravity = Gravity.CENTER
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
@@ -320,21 +394,45 @@ object VoiceInput {
             val wv = WaveView(service).apply {
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f,
-                )
+                ).apply { topMargin = dp(28f) }
             }
             val vol = TextView(service).apply {
-                text = "请提高说话音量..."; setTextColor(0xFFC4C4C8.toInt()); textSize = 11.5f
+                // 截图里这行明显比标题小一圈（字高约标题的 55%），约 9sp 浅灰。
+                text = "请提高说话音量..."; setTextColor(0xFFC4C4C8.toInt()); textSize = 9f
                 gravity = Gravity.CENTER; visibility = View.INVISIBLE
             }
             val cancel = TextView(service).apply {
-                text = "上滑取消输入"; setTextColor(0xFF9A9AA0.toInt()); textSize = 14f
+                text = "上滑取消输入"; setTextColor(0xFF96969B.toInt()); textSize = 13f
                 gravity = Gravity.CENTER
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT,
-                ).apply { topMargin = dp(10f); bottomMargin = dp(26f) }
+                ).apply { topMargin = dp(9f); bottomMargin = dp(18f) }
             }
-            panel.addView(title); panel.addView(wv); panel.addView(vol); panel.addView(cancel)
+            // 截图里没有按钮：菜单入口靠点面板停止、上滑面板取消（与文案一致）；
+            // 按住空格入口的手指在 KeyView 上，走 onTouchMove，不经过这里。
+            var downY = 0f
+            var swipeCancel = false
+            panel.setOnTouchListener { _, e ->
+                when (e.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> { downY = e.y; swipeCancel = false }
+                    MotionEvent.ACTION_MOVE -> {
+                        val up = downY - e.y > 56f * d
+                        if (up != swipeCancel) {
+                            swipeCancel = up
+                            cancel.text = if (up) "松开取消输入" else "上滑取消输入"
+                            cancel.setTextColor(
+                                if (up) 0xFFE5484D.toInt() else 0xFF96969B.toInt(),
+                            )
+                        }
+                    }
+                    MotionEvent.ACTION_UP -> if (swipeCancel) cancel() else stop()
+                    MotionEvent.ACTION_CANCEL -> stop()
+                }
+                true
+            }
+            panel.addView(title); panel.addView(wv); panel.addView(vol)
+            panel.addView(cancel)
             val root = FrameLayout(service).apply {
                 setBackgroundColor(0x00000000)
                 layoutParams = FrameLayout.LayoutParams(
@@ -346,14 +444,14 @@ object VoiceInput {
                     setBackgroundColor(0xFFEEEFF3.toInt())
                     layoutParams = FrameLayout.LayoutParams(
                         FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT,
-                    ).apply { bottomMargin = dp(56f) }
+                    ).apply { bottomMargin = dp(52f) }
                 })
                 addView(panel)
-                // 最后一排不被面板覆盖，只蒙一层浅色变淡（图2 的浅框框）
+                // 最后一排不被面板覆盖，只蒙一层浅色变淡（截图的浅框框，高约 52dp）
                 addView(View(service).apply {
                     setBackgroundColor(0xD9EEEFF3.toInt())
                     layoutParams = FrameLayout.LayoutParams(
-                        FrameLayout.LayoutParams.MATCH_PARENT, dp(56f),
+                        FrameLayout.LayoutParams.MATCH_PARENT, dp(52f),
                     ).apply { gravity = Gravity.BOTTOM }
                 })
             }
@@ -368,7 +466,8 @@ object VoiceInput {
     private fun hideOverlay() {
         mainHandler.post {
             (overlay?.parent as? ViewGroup)?.removeView(overlay)
-            overlay = null; volumeHint = null; cancelHint = null; waveView = null; amplitude = 0f
+            overlay = null; volumeHint = null; cancelHint = null; waveView = null
+            amplitude = 0f; bandLevels = FloatArray(57)
         }
     }
 
@@ -384,91 +483,143 @@ object VoiceInput {
         thread {
             val rate = 16000
             val samples = ArrayList<Float>()
-            val minBuf = AudioRecord.getMinBufferSize(
-                rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
-            )
-            val recorder = AudioRecord(
-                MediaRecorder.AudioSource.MIC, rate,
-                AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
-                maxOf(minBuf, rate * 4),
-            )
-            val buf = ShortArray(1600)
-            recorder.startRecording()
-            var lastDecodeAt = 0L
             val lastTextRef = java.util.concurrent.atomic.AtomicReference("")
-            // 增量解码放独立线程：录音线程只管收音，解码再慢也不丢音频，
-            // 定稿用的是完整无缺口的整段音频，与最初版本一致。
             val decodeExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
-            val decoding = java.util.concurrent.atomic.AtomicBoolean(false)
-            while (holding) {
-                val n = recorder.read(buf, 0, buf.size)
-                if (n > 0) {
-                    var peak = 0
-                    synchronized(samples) {
-                        for (i in 0 until n) {
-                            samples.add(buf[i] / 32768f)
-                            val a = kotlin.math.abs(buf[i].toInt())
-                            if (a > peak) peak = a
-                        }
+            var recorder: AudioRecord? = null
+            var finalized = false
+            try {
+                val minBuf = AudioRecord.getMinBufferSize(
+                    rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
+                )
+                check(minBuf > 0) { "麦克风不可用" }
+                val rec = AudioRecord(
+                    MediaRecorder.AudioSource.MIC, rate,
+                    AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
+                    maxOf(minBuf, rate * 4),
+                )
+                recorder = rec
+                check(rec.state == AudioRecord.STATE_INITIALIZED) { "麦克风初始化失败" }
+                val buf = ShortArray(1600)
+                rec.startRecording()
+                check(rec.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "录音启动失败" }
+                var lastDecodeAt = 0L
+                val deadline = SystemClock.elapsedRealtime() + MAX_RECORD_MS
+                var hitCap = false
+                // 增量解码放独立线程：录音线程只管收音，解码再慢也不丢音频，
+                // 定稿用的是完整无缺口的整段音频，与最初版本一致。
+                val decoding = java.util.concurrent.atomic.AtomicBoolean(false)
+                while (holding) {
+                    if (SystemClock.elapsedRealtime() >= deadline ||
+                        synchronized(samples) { samples.size } >= rate * 60
+                    ) {
+                        hitCap = true
+                        break
                     }
-                    // 噪声门：环境底噪峰值以下一律归零，没声音就是一条平的虚线点；
-                    // 过门后按音量大小映射，声音越大波动越大。
-                    val raw = peak / 32768f
-                    amplitude = if (raw < 0.055f) 0f
-                        else Math.pow(((raw - 0.055f) / 0.45f).coerceIn(0f, 1f).toDouble(), 0.7).toFloat()
-                    pushLevel(amplitude)
-                    bandLevels = if (amplitude <= 0f) FloatArray(57)
-                        else spectrumBands(buf, n, amplitude)
-                    val low = amplitude < 0.08f
-                    if (low != volumeHintLow) {
-                        volumeHintLow = low
-                        mainHandler.post {
-                            volumeHint?.visibility = if (low) View.VISIBLE else View.INVISIBLE
-                        }
+                    val n = rec.read(buf, 0, buf.size)
+                    if (n < 0) {
+                        // ERROR_INVALID_OPERATION / ERROR_BAD_VALUE / ERROR：
+                        // 录音已死，立刻退出，别在错误码上空转到天荒地老。
+                        throw IllegalStateException("录音读取失败($n)")
                     }
-                }
-                val now = System.currentTimeMillis()
-                val size = synchronized(samples) { samples.size }
-                if (now - lastDecodeAt > 600 && size > rate / 2 && !decoding.get()) {
-                    lastDecodeAt = now
-                    decoding.set(true)
-                    val audio = synchronized(samples) { samples.toFloatArray() }
-                    decodeExecutor.execute {
-                        val text = runCatching { recognize(model, tokens, audio) }.getOrDefault("")
-                        decoding.set(false)
-                        if (text.isNotEmpty() && text != lastTextRef.get() && !cancelled && holding) {
-                            lastTextRef.set(text)
+                    if (n > 0) {
+                        var peak = 0
+                        synchronized(samples) {
+                            for (i in 0 until n) {
+                                samples.add(buf[i] / 32768f)
+                                val a = kotlin.math.abs(buf[i].toInt())
+                                if (a > peak) peak = a
+                            }
+                        }
+                        // 噪声门：环境底噪峰值以下一律归零，没声音就是一条平的虚线点；
+                        // 过门后按音量大小映射，声音越大波动越大。
+                        val raw = peak / 32768f
+                        amplitude = if (raw < 0.055f) 0f
+                            else Math.pow(((raw - 0.055f) / 0.45f).coerceIn(0f, 1f).toDouble(), 0.7).toFloat()
+                        pushLevel(amplitude)
+                        bandLevels = if (amplitude <= 0f) FloatArray(57)
+                            else spectrumBands(buf, n, amplitude)
+                        val low = amplitude < 0.08f
+                        if (low != volumeHintLow) {
+                            volumeHintLow = low
                             mainHandler.post {
-                                if (holding && !cancelled) {
-                                    service.currentInputConnection?.setComposingText(text, 1)
+                                volumeHint?.visibility = if (low) View.VISIBLE else View.INVISIBLE
+                            }
+                        }
+                    }
+                    val now = System.currentTimeMillis()
+                    val size = synchronized(samples) { samples.size }
+                    if (now - lastDecodeAt > 600 && size > rate / 2 && !decoding.get()) {
+                        lastDecodeAt = now
+                        decoding.set(true)
+                        val audio = synchronized(samples) { samples.toFloatArray() }
+                        decodeExecutor.execute {
+                            val text = runCatching { recognize(model, tokens, audio) }.getOrDefault("")
+                            decoding.set(false)
+                            if (text.isNotEmpty() && text != lastTextRef.get() && !cancelled && holding) {
+                                lastTextRef.set(text)
+                                mainHandler.post {
+                                    if (holding && !cancelled) {
+                                        service.currentInputConnection?.setComposingText(text, 1)
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
-            recorder.stop(); recorder.release()
-            decodeExecutor.shutdownNow()
-            // 定稿：整段完整音频一次解码（同最初版本参数），不用增量预览结果
-            val audio = synchronized(samples) { samples.toFloatArray() }
-            val text = if (audio.size >= rate / 4)
-                runCatching { recognize(model, tokens, audio) }.getOrDefault(lastTextRef.get())
-            else lastTextRef.get()
-            mainHandler.post {
-                hideOverlay()
-                val ic = service.currentInputConnection
-                if (cancelled) {
-                    // 上滑取消：清空 composing 预览，不上屏
-                    ic?.setComposingText("", 1)
-                    ic?.finishComposingText()
-                } else if (text.isNotEmpty()) {
-                    ic?.commitText(text, 1)
-                } else {
-                    ic?.finishComposingText()
-                    Toast.makeText(service, "没听清，再试一次", Toast.LENGTH_SHORT).show()
+                runCatching { rec.stop() }
+                // 定稿：整段完整音频一次解码（同最初版本参数），不用增量预览结果
+                val audio = synchronized(samples) { samples.toFloatArray() }
+                val text = if (audio.size >= rate / 4)
+                    runCatching { recognize(model, tokens, audio) }.getOrDefault(lastTextRef.get())
+                else lastTextRef.get()
+                finalized = true
+                mainHandler.post {
+                    hideOverlay()
+                    if (hitCap) {
+                        Toast.makeText(service, "已达60秒上限", Toast.LENGTH_SHORT).show()
+                    }
+                    val ic = service.currentInputConnection
+                    if (cancelled) {
+                        // 取消：清空 composing 预览，不上屏
+                        ic?.setComposingText("", 1)
+                        ic?.finishComposingText()
+                    } else if (text.isNotEmpty()) {
+                        // 定稿走 service.commitText：与键盘上屏同一条路
+                        // （翻译条开启时进翻译条，不绕过它直打编辑框）。
+                        service.commitText(text)
+                    } else {
+                        ic?.finishComposingText()
+                        Toast.makeText(service, "没听清，再试一次", Toast.LENGTH_SHORT).show()
+                    }
                 }
+            } catch (e: Exception) {
+                mainHandler.post {
+                    hideOverlay()
+                    service.currentInputConnection?.apply {
+                        setComposingText("", 1)
+                        finishComposingText()
+                    }
+                    Toast.makeText(service, "录音失败，再试一次", Toast.LENGTH_SHORT).show()
+                }
+            } finally {
+                // 无论成功、取消、报错还是上限：holding 必须复位、面板必须撤，
+                // 否则下一次语音永远进不来（holding 卡 true）或面板赖着不走。
+                holding = false
+                decodeExecutor.shutdownNow()
+                runCatching { recorder?.stop() }
+                runCatching { recorder?.release() }
+                if (!finalized) hideOverlay()
             }
         }
+    }
+
+    // 窗函数与 Goertzel 系数只跟频段/帧长有关，预计算，别每块音频现算 cos。
+    private val hannWindow = DoubleArray(1024) { i ->
+        0.5 - 0.5 * kotlin.math.cos(2.0 * Math.PI * i / 1023.0)
+    }
+    private val goertzelCoeff = DoubleArray(57) { b ->
+        val freq = 80.0 * Math.pow(6000.0 / 80.0, b / 56.0)
+        2.0 * kotlin.math.cos(2.0 * Math.PI * freq / 16000.0)
     }
 
     /** Goertzel 57 频段（80Hz–6kHz 对数），每段独立能量驱动一根线。 */
@@ -478,15 +629,16 @@ object VoiceInput {
         val out = FloatArray(57)
         var maxMag = 1e-9
         val mags = DoubleArray(57)
+        // 帧长不足 1024 时按比例采样预计算窗表。
+        val windowed = DoubleArray(size) { i ->
+            val idx = if (size > 1) i * 1023 / (size - 1) else 0
+            buf[start + i] / 32768.0 * hannWindow[idx]
+        }
         for (b in 0 until 57) {
-            val freq = 80.0 * Math.pow(6000.0 / 80.0, b / 56.0)
-            val w = 2.0 * Math.PI * freq / 16000.0
-            val coeff = 2.0 * kotlin.math.cos(w)
+            val coeff = goertzelCoeff[b]
             var s1 = 0.0; var s2 = 0.0
             for (i in 0 until size) {
-                val hann = 0.5 - 0.5 * kotlin.math.cos(2.0 * Math.PI * i / (size - 1))
-                val x = buf[start + i] / 32768.0 * hann
-                val s0 = x + coeff * s1 - s2
+                val s0 = windowed[i] + coeff * s1 - s2
                 s2 = s1; s1 = s0
             }
             val mag = kotlin.math.sqrt(maxOf(0.0, s1 * s1 + s2 * s2 - coeff * s1 * s2)) / size

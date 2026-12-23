@@ -1,20 +1,20 @@
 {
-  "version": 3,
+  "version": 5,
   "files": [
     {
       "source": "theme/trime-custom.trime.yaml",
       "target": "trime.yaml",
-      "sha256": "02b555d3e572a9e1a2590715f953768fda2357e164b3b21a58baafafb20b7021"
+      "sha256": "409007d8ebd17cfc514de3444bfdff533eb96954c730e9e92fb539a9913764c7"
     },
     {
       "source": "dict/custom_phrase.txt",
       "target": "custom_phrase.txt",
-      "sha256": "a77831d7b56a9d62b473d9e2cc1617b9dca835ceb87452e90820ed841a249b83"
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     {
       "source": "dict/custom_phrase.dict.yaml",
       "target": "custom_phrase.dict.yaml",
-      "sha256": "cf4ef327587ec517cf9fce2c4d1bda752cff7e0aaf4ef3fcf5580f73ab56137e"
+      "sha256": "c9968c3f530eac3cb9bf4303508e59392db2e227c94e4ef79a89c90b32d74187"
     },
     {
       "source": "dict/user.dict.yaml",
@@ -54,12 +54,12 @@
     {
       "source": "config/wanxiang.custom.yaml",
       "target": "wanxiang.custom.yaml",
-      "sha256": "94e043291f7ae63f1a87fc3a97b80a4028b0ceb201ce21b8af972ef735425870"
+      "sha256": "a4ef5e9ef2f1d455882d860596fcb5ce42ab71cdae13c4206c4b2b579b8121cd"
     },
     {
       "source": "config/default.custom.yaml",
       "target": "default.custom.yaml",
-      "sha256": "c77630461def7eda84a019d2312f548776f1bd9a312f26781a5ca3de8d80c2e4"
+      "sha256": "c8da28981a0a91539993d67d04b77b9c6aaa74dd682b8495539dfd75099418a3"
     },
     {
       "source": "config/key_bindings.yaml",
@@ -75,6 +75,36 @@
       "source": "config/symbols.yaml",
       "target": "symbols.yaml",
       "sha256": "f2d366c82120d46a4790ed37ca93b687f3c9001c555986a549ddeefb81038c55"
+    },
+    {
+      "source": "icons/zhongying.png",
+      "target": "backgrounds/icons/zhongying.png",
+      "sha256": "605962ad543b7d3eee79b89307ffd20f0458b4702a893bc2e1360f4116238272"
+    },
+    {
+      "source": "icons/enter.png",
+      "target": "backgrounds/icons/enter.png",
+      "sha256": "a72b1bab56808f928b42178e055b1a7a91327fcf8b345e22d7805bd4a0761207"
+    },
+    {
+      "source": "icons/mic.png",
+      "target": "backgrounds/icons/mic.png",
+      "sha256": "da39cac995c4ea7466c2a27e5fe39015a4c98b9ac42f372391e770620f6794c1"
+    },
+    {
+      "source": "icons/shift.png",
+      "target": "backgrounds/icons/shift.png",
+      "sha256": "d0f8758e9986cb76baf2fed1ce48960cda1e017c855952183db70035ab807769"
+    },
+    {
+      "source": "icons/backspace.png",
+      "target": "backgrounds/icons/backspace.png",
+      "sha256": "304f6573de352e8a221382d34a88088858c3184406e82dd26d1097f680e69d65"
+    },
+    {
+      "source": "config/wanxiang_t9.custom.yaml",
+      "target": "wanxiang_t9.custom.yaml",
+      "sha256": "85d73c4790bb3c5df41f814ce63abd66f69f2e6210d936911a2cc7b6719be45d"
     }
   ]
 }

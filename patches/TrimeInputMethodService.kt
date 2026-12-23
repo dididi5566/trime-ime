@@ -230,6 +230,23 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
 
             is RimeMessage.KeyMessage ->
                 it.data.let msg@{
+                    // 翻译条开启时退格/回车先归翻译条：退格删条里字、回车触发翻译，
+                    // 绝不落到编辑框（删正文/换行）。组合中的退格 rime 自己消费、
+                    // 不会走到这里；带修饰的回车是和弦，仍按原路转发。
+                    val bar = com.osfans.trime.util.TranslateBar
+                    if (bar.isActive() && !it.modifiers.release) {
+                        when (it.value.keyCode) {
+                            KeyEvent.KEYCODE_DEL -> {
+                                bar.handleBackspace(clearAll = it.modifiers.ctrl)
+                                return@msg
+                            }
+                            KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                                if (!it.modifiers.isReturnChord() && bar.handleReturn(this)) {
+                                    return@msg
+                                }
+                            }
+                        }
+                    }
                     if (it.isVirtual) {
                         when (it.value.value) {
                             RimeKeyMapping.RimeKey_Return ->
@@ -307,23 +324,31 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
     }
 
     /** 语音面板挂进键盘区而非全屏；输入视图不在时返回 false。 */
-    fun attachVoiceOverlay(view: android.view.View): Boolean {
+    open fun attachVoiceOverlay(view: android.view.View): Boolean {
         val iv = inputView ?: return false
         iv.attachVoiceOverlay(view)
         return true
     }
 
-    fun attachOverlay(view: android.view.View, topOnly: Boolean): Boolean {
+    open fun attachOverlay(view: android.view.View, topOnly: Boolean, heightDp: Int? = null): Boolean {
         val iv = inputView ?: return false
-        iv.attachOverlay(view, topOnly)
+        iv.attachOverlay(view, topOnly, heightDp)
         return true
     }
 
-    fun switchKeyboard(id: String) {
+    /** 当前是否英文模式（键盘选择面板选中态读它）。 */
+    fun isAsciiMode(): Boolean = rime.run { statusCached }.isAsciiMode
+
+    open fun switchKeyboard(id: String) {
         inputView?.switchKeyboard(id)
     }
 
-    fun showClipboard(tab: Int) {
+    /** 切 Rime 方案（26键 wanxiang <-> 9键 wanxiang_t9），切完按方案同名键盘自动匹配布局。 */
+    fun switchSchema(schemaId: String) {
+        rime.launchOnReady { api -> api.selectSchema(schemaId) }
+    }
+
+    open fun showClipboard(tab: Int) {
         inputView?.showClipboard(tab)
     }
 
@@ -383,6 +408,7 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
     }
 
     private fun handleReturnKey() {
+        if (com.osfans.trime.util.TranslateBar.handleReturn(this)) return
         val info = currentInputEditorInfo
         val action = EditorEnterAction.resolve(info.inputType, info.imeOptions, info.actionId, info.actionLabel)
         if (action == null) {
@@ -629,6 +655,12 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         Timber.d("onFinishInputView: finishingInput=$finishingInput")
+        // 所有自绘面板统一收尾：不留悬空 overlay，下次打开不误判已显示，
+        // 语音录音取消且不上屏，翻译迟到结果凭代次作废。
+        com.osfans.trime.util.MenuPanel.dismiss()
+        com.osfans.trime.util.KeyboardSelectPanel.dismiss()
+        com.osfans.trime.util.TranslateBar.dismiss()
+        com.osfans.trime.util.VoiceInput.dismissForFinish()
         decorLocationUpdated = false
         inputView?.dismissCandidateActionMenu()
         candidatesView?.dismissCandidateActionMenu()
