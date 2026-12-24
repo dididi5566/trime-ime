@@ -67,7 +67,7 @@ internal class PanelColors private constructor(
                     .getOrDefault(c.candidateTextColor),
                 chip = c.offKeyBackColor,
                 hint = c.keySymbolColor,
-            ).also { if (!dark) return it.copy(icon = 0xFF55565A.toInt()) }
+            ).also { if (!dark) return it.copy(icon = 0xFF55565A.toInt(), sub = 0xFF55565A.toInt()) }
         }
 
         private fun isDark(color: Int): Boolean {
@@ -76,7 +76,7 @@ internal class PanelColors private constructor(
         }
     }
 
-    private fun copy(icon: Int) = PanelColors(bg, card, text, sub, icon, chip, hint)
+    private fun copy(icon: Int = this.icon, sub: Int = this.sub) = PanelColors(bg, card, text, sub, icon, chip, hint)
 }
 
 /** 默认头像：渐变圆 + 白色「颜」字，不放真人照片。 */
@@ -458,11 +458,20 @@ object MenuPanel {
                 "Mara 助手", "BiuBiu神器", "跨屏输入", "游戏键盘",
                 "皮肤", "字体", "字体大小", "键盘透明度", "定制工具栏",
             )
-            if (placeholder) cell.alpha = 0.45f
+            if (placeholder) cell.alpha = 0.55f
+            val active = when (label) {
+                "夜间模式" -> runCatching {
+                    val schemes = ThemeManager.activeTheme.presetColorSchemes
+                    ColorManager.activeColorScheme == schemes["mi_dark"]
+                }.getOrDefault(false)
+                "隐私输入" -> service.getSharedPreferences("menu_panel", android.content.Context.MODE_PRIVATE)
+                    .getBoolean("privacy_on", false)
+                else -> false
+            }
             cell.addView(TextView(service).apply {
-                text = if (placeholder) "$label·暂无" else label
+                text = when { placeholder -> "$label·暂无"; active -> "$label·开"; else -> label }
                 textSize = if (placeholder) 11f else 12f; gravity = Gravity.CENTER
-                setTextColor(colors.sub)
+                setTextColor(if (active) 0xFF2E7CF6.toInt() else colors.sub)
                 setPadding(0, dp(4f), 0, 0)
             })
             grid.addView(cell)
@@ -653,7 +662,7 @@ object KeyboardSelectPanel {
                     width = 0; columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
                 }
                 setOnClickListener { onItem(service, label) }
-                if (placeholder) alpha = 0.45f
+                if (placeholder) alpha = 0.55f
             }
             cell.addView(TextView(service).apply {
                 text = icon; textSize = 17f; gravity = Gravity.CENTER

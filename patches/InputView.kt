@@ -106,7 +106,8 @@ class InputView(
     private val bottomLeftButton =
         imageView {
             imageResource = R.drawable.ic_bottom_keyboard_outline
-            scaleType = ImageView.ScaleType.CENTER
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(dp(6), dp(6), dp(6), dp(6))
             contentDescription = "切换输入法"
             setOnClickListener { inputMethodManager.showInputMethodPicker() }
             setOnLongClickListener {
@@ -118,7 +119,8 @@ class InputView(
     private val bottomRightButton =
         imageView {
             imageResource = R.drawable.ic_bottom_clipboard_outline
-            scaleType = ImageView.ScaleType.CENTER
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(dp(6), dp(6), dp(6), dp(6))
             contentDescription = "常用语"
             setOnClickListener { windowManager.attachWindow(ClipboardWindow(di)) }
         }
@@ -130,14 +132,14 @@ class InputView(
                 bottomLeftButton,
                 FrameLayout.LayoutParams(dp(56), dp(42)).apply {
                     gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL
-                    marginStart = dp(16)
+                    marginStart = 0
                 },
             )
             addView(
                 bottomRightButton,
                 FrameLayout.LayoutParams(dp(56), dp(42)).apply {
                     gravity = android.view.Gravity.END or android.view.Gravity.CENTER_VERTICAL
-                    marginEnd = dp(16)
+                    marginEnd = 0
                 },
             )
         }
@@ -382,6 +384,9 @@ class InputView(
     fun switchKeyboard(id: String) {
         windowManager.attachWindow(KeyboardWindow)
         keyboardWindow.switchKeyboard(id)
+        // 符号/数字/编辑等页不残留组字拼音行，回主键盘恢复
+        preedit.ui.root.visibility =
+            if (id == "default" && preedit.ui.visible) View.VISIBLE else View.GONE
     }
 
     fun showClipboard(tab: Int) {
@@ -420,6 +425,15 @@ class InputView(
             },
         )
         view.bringToFront()
+        // 面板打开时藏组字拼音行（不清除组字），面板移除后恢复
+        preedit.ui.root.visibility = View.GONE
+        view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {}
+            override fun onViewDetachedFromWindow(v: View) {
+                if (preedit.ui.visible) preedit.ui.root.visibility = View.VISIBLE
+                v.removeOnAttachStateChangeListener(this)
+            }
+        })
     }
 
     /** 语音面板只占键盘区：盖住工具栏+按键区，底部左右图标栏保留。 */
@@ -438,6 +452,14 @@ class InputView(
             },
         )
         view.bringToFront()
+        preedit.ui.root.visibility = View.GONE
+        view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {}
+            override fun onViewDetachedFromWindow(v: View) {
+                if (preedit.ui.visible) preedit.ui.root.visibility = View.VISIBLE
+                v.removeOnAttachStateChangeListener(this)
+            }
+        })
     }
 
     fun startInput(

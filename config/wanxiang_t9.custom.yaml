@@ -1,0 +1,13 @@
+# 万象九键本地定制
+# wanxiang_t9.schema.yaml 上游挂 dictionary: wanxiang_lite（Lite 构建的词库名），
+# 本包主词库名是 wanxiang（wanxiang.dict.yaml 的 name），不改部署会找不到词库。
+# prism 仍是 wanxiang_t9，与 26 键分开建索引，互不影响。
+patch:
+  translator/dictionary: wanxiang
+  menu/page_size: 6
+  # 固定词典 user.dict.yaml（𲰼）：上游 packs 注释掉的，必须打开才加载
+  translator/packs: user
+  # 用户词频库单独命名：不写则默认跟 dictionary 名走（wanxiang），
+  # 会和26键共用同一个 userdb，九键数字编码混进去污染调频
+  translator/user_dict: wanxiang_t9
+  translator/enable_user_dict: true

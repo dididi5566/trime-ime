@@ -92,8 +92,8 @@ style:
   ## 候选
   # 高亮由Rime highlightedIndex自动驱动，源码无candidate_use_cursor字段（已删）
   candidate_view_height: 54 #候选区高度（截图工具栏行129px≈50dp，与工具栏同高不跳）（栏总高=此值+comment_height）
-  candidate_padding: 8 #候选项内边距
-  candidate_spacing: 4 #候选间距
+  candidate_padding: 7 #候选项内边距
+  candidate_spacing: 3 #候选间距
   candidate_corner_radius: 8 #高亮候选圆角（与按键圆角7同档，药丸感照原版）
   candidate_font: [MiSans-Regular.ttf, LXGWWenKaiLite-Regular.ttf] #候选字型
   candidate_text_size: 20 #候选字号（与键字号20齐平，21偏大挤掉候选个数）
@@ -121,11 +121,11 @@ style:
   symbol_text_size: 11 #符号字号
   ## 按键提示
   popup_font: [MiSans-Regular.ttf, LXGWWenKaiLite-Regular.ttf] #按键提示字型
-  popup_width: 64 #按键提示宽度
-  popup_height: 56 #按键提示高度（原10dp几乎看不见）
+  popup_width: 46 #按键提示宽度
+  popup_height: 50 #按键提示高度（原10dp几乎看不见）
   popup_bottom_margin: 62 #按键提示底边距（使预览浮在按键上方）
-  popup_key_height: 48 #长按弹窗内键高度（原6dp）
-  popup_text_size: 24 #按键提示字号（原5sp）
+  popup_key_height: 44 #长按弹窗内键高度（原6dp）
+  popup_text_size: 20 #按键提示字号（原5sp）
   enter_label_mode: 0 #回车固定箭头不随App动作变 回车键优先显示App动作标签，其次下方中文标签
   enter_labels: { default: '↵', send: 发送, search: 搜索, done: 完成, go: 前往, next: 下一步, pre: 上一步 }
 
@@ -500,15 +500,15 @@ liquid_keyboard:
   # 源码仅读 single_width/key_height/margin_x/fixed_key_bar/keyboards，
   # row/row_land/key_height_land/vertical_gap/author 均被忽略，已删
   key_height: 46      #格高（源码格高实际由字号20+上下内边距决定，此值与格宽同档留作一致）
-  single_width: 46    #格宽：底栏时约7列（原48+右侧竖栏只剩约6列）；内边距源码写死左右各8，文字区30，表情20字号不缩放
-  margin_x: 2       #左右按键间隙
+  single_width: 44    #格宽：底栏时约7列（原48+右侧竖栏只剩约6列）；内边距源码写死左右各8，文字区30，表情20字号不缩放
+  margin_x: 1       #左右按键间隙
   fixed_key_bar:     # 固定按键条（照常用输入法放底部：返回/空格/退格/回车，不再占右侧一列格子）
     position: bottom
     keys:
       - liquid_keyboard_exit
-      - space1
-      - BackSpace
-      - Return1
+      - liquid_space
+      - liquid_back
+      - liquid_return
   keyboards: [history, emoji, emoji_hand, emoji_people, emoji_animal, emoji_food, emoji_travel, emoji_activity, emoji_object, emoji_symbol, ywz, cn, ascii, url, symbol, math, unit, pinyin, list]  #顺序照常用输入法：最近→表情分类→颜文字→符号类；剪贴板走独立页
 
   # type仅支持 SINGLE/SYMBOL/TABS/HISTORY；颜文字必须SINGLE才直接上屏并进最近（SYMBOL走Rime按键序列）
@@ -914,6 +914,146 @@ preset_keyboards:
       - { click: '#', __include: styl/sym_mi_cell }
       - { click: '%', __include: styl/sym_mi_cell }
       - { click: '+', __include: styl/sym_mi_cell }
+
+  sym_mi_common2:
+    name: 符号常用2
+    __include: conf/sym
+    width: 20.9
+    height: 48
+    horizontal_gap: 1
+    vertical_gap: 1
+    round_corner: 0
+    keys:
+      - { click: '', width: 16.2 }
+      - { click: '★', __include: styl/sym_mi_cell }
+      - { click: '☆', __include: styl/sym_mi_cell }
+      - { click: '●', __include: styl/sym_mi_cell }
+      - { click: '○', __include: styl/sym_mi_cell }
+      - { click: '', width: 16.2 }
+      - { click: '◆', __include: styl/sym_mi_cell }
+      - { click: '◇', __include: styl/sym_mi_cell }
+      - { click: '■', __include: styl/sym_mi_cell }
+      - { click: '□', __include: styl/sym_mi_cell }
+      - { click: '', width: 16.2 }
+      - { click: '▲', __include: styl/sym_mi_cell }
+      - { click: '▼', __include: styl/sym_mi_cell }
+      - { click: '♥', __include: styl/sym_mi_cell }
+      - { click: '♠', __include: styl/sym_mi_cell }
+      - { click: '', width: 16.2 }
+      - { click: '♣', __include: styl/sym_mi_cell }
+      - { click: '♦', __include: styl/sym_mi_cell }
+      - { click: '✓', __include: styl/sym_mi_cell }
+      - { click: '✗', __include: styl/sym_mi_cell }
+      - { click: '', width: 16.2 }
+      - { click: '☀', __include: styl/sym_mi_cell }
+      - { click: '☾', __include: styl/sym_mi_cell }
+      - { click: '♀', __include: styl/sym_mi_cell }
+      - { click: '♂', __include: styl/sym_mi_cell }
+
+  sym_mi_cn2:
+    name: 符号中文2
+    __include: conf/sym
+    width: 20.9
+    height: 48
+    horizontal_gap: 1
+    vertical_gap: 1
+    round_corner: 0
+    keys:
+      - { click: '', width: 16.2 }
+      - { click: '〔', __include: styl/sym_mi_cell }
+      - { click: '〕', __include: styl/sym_mi_cell }
+      - { click: '『', __include: styl/sym_mi_cell }
+      - { click: '』', __include: styl/sym_mi_cell }
+      - { click: '', width: 16.2 }
+      - { click: '「', __include: styl/sym_mi_cell }
+      - { click: '」', __include: styl/sym_mi_cell }
+      - { click: '〈', __include: styl/sym_mi_cell }
+      - { click: '〉', __include: styl/sym_mi_cell }
+      - { click: '', width: 16.2 }
+      - { click: '〖', __include: styl/sym_mi_cell }
+      - { click: '〗', __include: styl/sym_mi_cell }
+      - { click: '﹁', __include: styl/sym_mi_cell }
+      - { click: '﹂', __include: styl/sym_mi_cell }
+      - { click: '', width: 16.2 }
+      - { click: '﹃', __include: styl/sym_mi_cell }
+      - { click: '﹄', __include: styl/sym_mi_cell }
+      - { click: '／', __include: styl/sym_mi_cell }
+      - { click: '＼', __include: styl/sym_mi_cell }
+      - { click: '', width: 16.2 }
+      - { click: '｜', __include: styl/sym_mi_cell }
+      - { click: '＃', __include: styl/sym_mi_cell }
+      - { click: '＆', __include: styl/sym_mi_cell }
+      - { click: '＊', __include: styl/sym_mi_cell }
+
+  sym_mi_en2:
+    name: 符号英文2
+    __include: conf/sym
+    width: 20.9
+    height: 48
+    horizontal_gap: 1
+    vertical_gap: 1
+    round_corner: 0
+    keys:
+      - { click: '', width: 16.2 }
+      - { click: '+', __include: styl/sym_mi_cell }
+      - { click: '-', __include: styl/sym_mi_cell }
+      - { click: '×', __include: styl/sym_mi_cell }
+      - { click: '÷', __include: styl/sym_mi_cell }
+      - { click: '', width: 16.2 }
+      - { click: '=', __include: styl/sym_mi_cell }
+      - { click: '≠', __include: styl/sym_mi_cell }
+      - { click: '≈', __include: styl/sym_mi_cell }
+      - { click: '≤', __include: styl/sym_mi_cell }
+      - { click: '', width: 16.2 }
+      - { click: '≥', __include: styl/sym_mi_cell }
+      - { click: '∞', __include: styl/sym_mi_cell }
+      - { click: '√', __include: styl/sym_mi_cell }
+      - { click: 'π', __include: styl/sym_mi_cell }
+      - { click: '', width: 16.2 }
+      - { click: '∑', __include: styl/sym_mi_cell }
+      - { click: '∫', __include: styl/sym_mi_cell }
+      - { click: '∂', __include: styl/sym_mi_cell }
+      - { click: '∆', __include: styl/sym_mi_cell }
+      - { click: '', width: 16.2 }
+      - { click: '∈', __include: styl/sym_mi_cell }
+      - { click: '∩', __include: styl/sym_mi_cell }
+      - { click: '∪', __include: styl/sym_mi_cell }
+      - { click: '⊥', __include: styl/sym_mi_cell }
+
+  sym_mi_url2:
+    name: 符号网址2
+    __include: conf/sym
+    width: 20.9
+    height: 48
+    horizontal_gap: 1
+    vertical_gap: 1
+    round_corner: 0
+    keys:
+      - { click: '', width: 16.2 }
+      - { click: '.gov', __include: styl/sym_mi_cell }
+      - { click: '.edu', __include: styl/sym_mi_cell }
+      - { click: '.io', __include: styl/sym_mi_cell }
+      - { click: '.co', __include: styl/sym_mi_cell }
+      - { click: '', width: 16.2 }
+      - { click: '.me', __include: styl/sym_mi_cell }
+      - { click: '.tv', __include: styl/sym_mi_cell }
+      - { click: '.cc', __include: styl/sym_mi_cell }
+      - { click: '.top', __include: styl/sym_mi_cell }
+      - { click: '', width: 16.2 }
+      - { click: '.xyz', __include: styl/sym_mi_cell }
+      - { click: '.info', __include: styl/sym_mi_cell }
+      - { click: '.site', __include: styl/sym_mi_cell }
+      - { click: '.online', __include: styl/sym_mi_cell }
+      - { click: '', width: 16.2 }
+      - { click: '.shop', __include: styl/sym_mi_cell }
+      - { click: '.vip', __include: styl/sym_mi_cell }
+      - { click: '.pro', __include: styl/sym_mi_cell }
+      - { click: '.mobi', __include: styl/sym_mi_cell }
+      - { click: '', width: 16.2 }
+      - { click: '.name', __include: styl/sym_mi_cell }
+      - { click: '.biz', __include: styl/sym_mi_cell }
+      - { click: '.asia', __include: styl/sym_mi_cell }
+      - { click: '.tel', __include: styl/sym_mi_cell }
 
   sym121:
     name: 中文1
@@ -4456,6 +4596,9 @@ preset_keys:
   undo: { label: 撤销, send: Control+z } #>=Android 6.0
 #liquidkeyboard剪切板相关
   liquid_keyboard_switch: { label: 更多, send: FUNCTION, command: liquid_keyboard, option: "最近" } #原option更多无对应标签页、点了没反应，改落最近
+  liquid_space: {label: 空格, send: space}
+  liquid_back: {label: 退格, repeatable: true, send: BackSpace}
+  liquid_return: {label: 回车, send: Return}
   liquid_keyboard_exit: {label: 返回, send: FUNCTION, command: liquid_keyboard, option: "-1"}  #退出liquidkeyboard
   liquid_keyboard_emoji: { label: 🙂, send: FUNCTION, command: liquid_keyboard, option: 表情 } #option须与标签页name一致（源码按label匹配）
   liquid_keyboard_clipboard: { label: 剪贴, send: FUNCTION, command: liquid_keyboard, option: "剪贴" }

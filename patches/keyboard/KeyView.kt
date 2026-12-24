@@ -359,19 +359,19 @@ class KeyView(
     /** 24 单位画布矢量图标，居中绘制；返回 false 表示不是矢量图标、走图片。 */
     private fun drawVectorIcon(canvas: Canvas, path: String, color: Int): Boolean {
         val name = path.substringAfterLast('/').removeSuffix(".png")
-        if (name == "zhongying") {
+        if (name in setOf("zhongying", "zhong", "ying")) {
             // 中/英切换键：代码画字，深色下不发黑（原 PNG 是黑字）
             val cx = (width - paddingLeft - paddingRight) / 2f + paddingLeft
             val cy = (height - paddingTop - paddingBottom) / 2f + paddingTop
             textPaint.typeface = theme.fonts.key
             textPaint.color = color
-            textPaint.textSize = sp(17f)
+            textPaint.textSize = sp(20f)
             var fm = textPaint.fontMetrics
-            canvas.drawText("中", cx - dp(7f), cy - (fm.ascent + fm.descent) / 2f, textPaint)
+            canvas.drawText(if (name == "ying") "英" else "中", cx - dp(8f), cy - (fm.ascent + fm.descent) / 2f, textPaint)
             textPaint.color = key.getSymbolColor()
-            textPaint.textSize = sp(11f)
+            textPaint.textSize = sp(13f)
             fm = textPaint.fontMetrics
-            canvas.drawText("/英", cx + dp(9f), cy - (fm.ascent + fm.descent) / 2f + dp(3f), textPaint)
+            canvas.drawText(if (name == "ying") "/中" else "/英", cx + dp(10f), cy - (fm.ascent + fm.descent) / 2f + dp(3f), textPaint)
             return true
         }
         if (name !in setOf("shift", "backspace", "enter", "mic")) return false

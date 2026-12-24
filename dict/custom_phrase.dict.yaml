@@ -1,11 +1,12 @@
 # Rime dictionary
 # encoding: utf-8
-# 同文输入法自制：用户字 𲰼（U+32C3C，tā，男也）拼音 ta
-# 部署时与万象 custom_phrase.dict.yaml 合并（保留万象原有条目，本条追加）
+# 同文输入法自制：此文件部署时与万象 custom_phrase.dict.yaml 合并（保留万象原有条目）。
+# 𲰼（U+32C3C，tā）不要放这里：custom_phrase 的 Lua 无条件置顶，
+# 打 ta 会排第1位压过「他」，空格选词就错。它已移到 user.dict.yaml
+# 按权重20000自然排第四（他/她/它之后），靠 translator/packs: user 加载。
 ---
 name: custom_phrase
 version: "LTS"
 sort: by_weight
 use_preset_vocabulary: false
 ...
-𲰼	ta	50

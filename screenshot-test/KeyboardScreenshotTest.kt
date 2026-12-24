@@ -23,6 +23,17 @@ import com.osfans.trime.core.data.DataManager
 import com.osfans.trime.daemon.RimeDaemon
 import com.osfans.trime.daemon.RimeSession
 import com.osfans.trime.data.db.CollectionHelper
+import com.osfans.trime.data.db.DatabaseBean
+import com.osfans.trime.ime.bar.ui.ToolButton
+import com.osfans.trime.ime.keyboard.KeyView
+import com.osfans.trime.ime.popup.PopupDelegate
+import com.osfans.trime.ime.symbol.LiquidWindow
+import com.osfans.trime.ime.window.BoardWindowManager
+import com.osfans.trime.ui.main.MainActivity
+import com.osfans.trime.ui.main.MainViewModel
+import com.osfans.trime.ui.setup.SetupActivity
+import org.kodein.di.direct
+import org.kodein.di.instance
 import com.osfans.trime.data.prefs.AppPrefs
 import com.osfans.trime.data.theme.ColorManager
 import com.osfans.trime.data.theme.ThemeTestSupport
@@ -139,7 +150,10 @@ class KeyboardScreenshotTest {
         override suspend fun setRuntimeOption(option: String, value: Boolean) {}
         override suspend fun getRuntimeOption(option: String) = false
         override suspend fun setNullInputType(value: Boolean) {}
-        override suspend fun getCandidates(startIndex: Int, limit: Int) = arrayOf<CandidateProto>()
+        override suspend fun getCandidates(startIndex: Int, limit: Int): Array<CandidateProto> {
+            val all = (1..60).map { CandidateProto("候选$it", "", "$it") }
+            return all.drop(startIndex).take(limit).toTypedArray()
+        }
         override suspend fun setCandidatePagingMode(enabled: Boolean) {}
     }
 
@@ -279,6 +293,18 @@ class KeyboardScreenshotTest {
         idle()
     }
 
+    private fun layoutHost(height: Int = H) {
+        idle()
+        host.measure(View.MeasureSpec.makeMeasureSpec(W, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+        host.layout(0, 0, W, height); idle()
+    }
+    private fun View.walk(): List<View> {
+        val out = mutableListOf(this)
+        if (this is android.view.ViewGroup) for (i in 0 until childCount) out += getChildAt(i).walk()
+        return out
+    }
+
     private fun switchToDark() {
         val scope = ColorManager.currentScope()!!
         val dark = scope.theme.presetColorSchemes["mi_dark"]!!
@@ -378,6 +404,69 @@ class KeyboardScreenshotTest {
         inputView.showClipboard(0)
         waitAsync()
         shot("23-clipboard")
+
+
+        // v26 补覆盖：表情各页/长按弹窗/候选展开/翻译有字/常用语有内容/菜单下半屏/设置页
+        inputView.switchKeyboard("default")
+        inputView.handleMessageForTest(RimeMessage.CompositionMessage(CompositionProto()))
+        inputView.handleMessageForTest(RimeMessage.BulkCandidatesMessage(Candidates.Bulk(total=0, highlighted=0, candidates=arrayOf())))
+        File(app.filesDir, "symbol_history").writeText("😂\n(≧▽≦)\n❤\n👍")
+        val wm = inputView.di.direct.instance<BoardWindowManager>()
+        val liquid = inputView.di.direct.instance<LiquidWindow>()
+        wm.attachWindow(LiquidWindow)
+        val liquidNames = listOf("history","emoji","hand","people","animal","food","travel","activity","object","symbol","ywz","cn","ascii","url","special","math","unit","pinyin","list")
+        for (i in liquidNames.indices) { liquid.setDataByIndex(i); idle(); shot("27-liquid-" + liquidNames[i]) }
+        inputView.switchKeyboard("default"); layoutHost()
+        val popupKeys = host.walk().filterIsInstance<KeyView>().filter { it.hasPopup }
+        if (popupKeys.isNotEmpty()) { popupKeys[0].performLongClick(); idle(); shot("28-popup-comma")
+            inputView.di.direct.instance<PopupDelegate>().dismissAll() }
+        if (popupKeys.size > 1) { layoutHost(); popupKeys[1].performLongClick(); idle(); shot("29-popup-period")
+            inputView.di.direct.instance<PopupDelegate>().dismissAll() }
+        // 候选展开
+        inputView.handleMessageForTest(RimeMessage.CompositionMessage(CompositionProto(2,2,0,2,"ta","他")))
+        inputView.handleMessageForTest(RimeMessage.BulkCandidatesMessage(Candidates.Bulk(total=60, highlighted=0,
+            candidates=(1..8).map { CandidateProto("候选$it","","$it") }.toTypedArray())))
+        layoutHost(); waitAsync(); layoutHost()
+        shot("30-candidate-many")
+        val unroll = host.walk().filterIsInstance<ToolButton>().firstOrNull { it.isShown && it.visibility == View.VISIBLE }
+        if (unroll != null) { runCatching { unroll.performClick(); waitAsync(); shot("31-candidates-unrolled") }.onFailure { println("UNROLL FAILED: $it") } }
+        inputView.switchKeyboard("default")
+        inputView.handleMessageForTest(RimeMessage.CompositionMessage(CompositionProto()))
+        inputView.handleMessageForTest(RimeMessage.BulkCandidatesMessage(Candidates.Bulk(total=0, highlighted=0, candidates=arrayOf())))
+        TranslateBar.toggle(service)
+        TranslateBar.capture("明天上午十点开会，别忘了带合同")
+        shot("32-translate-text", H + (56 * DENSITY).toInt())
+        TranslateBar.dismiss()
+        runBlocking {
+            CollectionHelper.deleteAll(skipPinned = false)
+            listOf("谢谢你的帮助","稍后回复你","地址发我一下","好的，收到","路上注意安全").forEachIndexed { i, t ->
+                CollectionHelper.insert(DatabaseBean(text=t, pinned=i==0, time=System.currentTimeMillis()-i*1000))
+            }
+        }
+        inputView.showClipboard(1); waitAsync(); shot("33-common-phrases-data")
+        inputView.switchKeyboard("default")
+        MenuPanel.toggle(service); layoutHost()
+        val sv = host.walk().filterIsInstance<android.widget.ScrollView>().firstOrNull { it.isShown }
+        if (sv != null) { val max = (sv.getChildAt(0).height - sv.height).coerceAtLeast(0); sv.scrollTo(0, max); idle() }
+        shot("34-menu-bottom")
+        MenuPanel.dismiss()
+        // 设置页
+        runCatching {
+            SetupActivity::class.java.getDeclaredField("shown").apply{isAccessible=true}.setBoolean(null,true)
+            @Suppress("UNCHECKED_CAST")
+            val sessions2 = RimeDaemon::class.java.getDeclaredField("sessions").apply{isAccessible=true}
+                .get(RimeDaemon) as MutableMap<String, RimeSession>
+            sessions2[MainViewModel::class.java.name] = FakeSession(FakeApi())
+            Shadows.shadowOf(app).grantPermissions("android.permission.POST_NOTIFICATIONS")
+            val act = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+            applyPhoneMetrics(act); idle()
+            val decor = act.window.decorView
+            decor.measure(View.MeasureSpec.makeMeasureSpec(W, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(2048, View.MeasureSpec.EXACTLY))
+            decor.layout(0,0,W,2048); idle()
+            decor.captureRoboImage(File(OUT, "35-settings.png"))
+            println("SHOT 35-settings")
+        }.onFailure { println("SETTINGS SHOT FAILED: $it") }
 
         // 深色模式：主键盘/菜单/翻译/常用语/符号面板都要是深色
         switchToDark()

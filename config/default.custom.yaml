@@ -1,3 +1,4 @@
 patch:
   schema_list:
     - schema: wanxiang
+    - schema: wanxiang_t9

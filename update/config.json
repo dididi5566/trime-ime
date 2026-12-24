@@ -1,11 +1,11 @@
 {
-  "version": 7,
-  "min_release": 25,
+  "version": 8,
+  "min_release": 26,
   "files": [
     {
       "source": "theme/trime-custom.trime.yaml",
       "target": "trime.yaml",
-      "sha256": "c29c3fbed47d33d6e071844e6181939381babecc7422ddb5e8b615606e74e985"
+      "sha256": "76619b6274721e17465016dcfe2e3cf71135c90ad8d660d4bc52eb7023f7cedc"
     },
     {
       "source": "dict/custom_phrase.txt",
@@ -55,7 +55,7 @@
     {
       "source": "config/wanxiang.custom.yaml",
       "target": "wanxiang.custom.yaml",
-      "sha256": "a4ef5e9ef2f1d455882d860596fcb5ce42ab71cdae13c4206c4b2b579b8121cd"
+      "sha256": "1ac71ef13588d80f9e113737c737a949a52793feaa65f6b26154c1787d9a2070"
     },
     {
       "source": "config/default.custom.yaml",

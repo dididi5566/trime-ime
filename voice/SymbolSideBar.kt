@@ -70,10 +70,10 @@ fun createSymbolSideBar(
     val textColor = scope?.colors?.keyTextColor ?: 0xFF161616.toInt()
 
     val categories = listOf(
-        Triple("sym_mi_common", "常用", "sym151"),
-        Triple("sym_mi_cn", "中文", "sym171"),
-        Triple("sym_mi_en", "英文", "sym161"),
-        Triple("sym_mi_url", "网址", "ywz11"),
+        Triple("sym_mi_common", "常用", "sym_mi_common2"),
+        Triple("sym_mi_cn", "中文", "sym_mi_cn2"),
+        Triple("sym_mi_en", "英文", "sym_mi_en2"),
+        Triple("sym_mi_url", "网址", "sym_mi_url2"),
     )
 
     val root = LinearLayout(context).apply {
@@ -93,7 +93,7 @@ fun createSymbolSideBar(
                 setTextColor(textColor)
                 val r = dp(8f).toFloat()
                 background = GradientDrawable().apply {
-                    setColor(if (id == currentId) catOnBg else catBg)
+                    setColor(if (currentId.startsWith(id)) catOnBg else catBg)
                     cornerRadii = when (index) {
                         0 -> floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
                         categories.lastIndex -> floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
@@ -101,7 +101,7 @@ fun createSymbolSideBar(
                     }
                 }
                 layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
-                setOnClickListener { onSelect(id) }
+                setOnClickListener { onSelect(if (currentId == id) longTarget else id) } // 再点当前分类翻到第2页
                 // 长按进旧面板（特殊/序号/数学/颜文字），与原主题一致
                 setOnLongClickListener { onSelect(longTarget); true }
             },
@@ -124,7 +124,7 @@ fun createSymbolSideBar(
                 SymbolLock.locked = !SymbolLock.locked
                 invalidate()
             }
-            setOnLongClickListener { onSelect("emoji1"); true }
+            setOnLongClickListener { true }
         },
     )
     // 返回
