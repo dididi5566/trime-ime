@@ -20,8 +20,8 @@ import splitties.views.dsl.recyclerview.recyclerView
 class ClipboardPageUi(override val ctx: Context, private val scope: ThemeScope) : Ui {
     val recyclerView = recyclerView {
         isVerticalScrollBarEnabled = false
-        addItemDecoration(SpacesItemDecoration(dp(6)))
-        setPadding(dp(16), dp(10), dp(16), dp(10))
+        addItemDecoration(SpacesItemDecoration(dp(4)))
+        setPadding(dp(0), dp(10), dp(0), dp(10)) // 外层已有键盘边距20dp，内层再加16会双重挤窄（原图卡片边距约42px）
         clipToPadding = false
         setBackgroundColor(scope.colors.backColor)
     }

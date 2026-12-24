@@ -702,7 +702,7 @@ tool_bar:
       normal: toolbar_icon_color  #字色（原图工具栏灰106,108,113）
       highlight: toolbar_icon_color      #字高亮
       font_size: 17      #字号
-      padding: 10      #图片内边距，图标内容约15dp（原图40px/921宽≈15.6dp）
+      padding: 13      #图片内边距，图标内容约15dp（原图40px/921宽≈15.6dp）
       # size: [53, 55]      #视图控件宽高，非字符宽高，适用于图片形式前景
     action: menu_keyboard      #按钮点击事件
 
@@ -719,7 +719,7 @@ tool_bar:
         highlight: toolbar_icon_color #跟随主按钮字高亮
         normal: toolbar_icon_color  #字色（原图工具栏灰106,108,113）
         font_size: 17
-        padding: 10
+        padding: 14
       action: Hide
   #🔴剪贴板：
     - # clipboard_button
@@ -732,7 +732,7 @@ tool_bar:
         highlight: toolbar_icon_color
         normal: toolbar_icon_color  #字色（原图工具栏灰106,108,113）
         font_size: 18
-        padding: 10
+        padding: 12
       action: clipboard_panel
   #🔴中英文切换：
     - # mode_button
@@ -745,7 +745,7 @@ tool_bar:
         highlight: toolbar_icon_color
         normal: toolbar_icon_color  #字色（原图工具栏灰106,108,113）
         font_size: 17
-        padding: 10
+        padding: 12
       action: translate_bar
     - # menu_button
       background:
@@ -757,7 +757,7 @@ tool_bar:
         highlight: toolbar_icon_color
         normal: toolbar_icon_color  #字色（原图工具栏灰106,108,113）
         font_size: 17
-        padding: 10
+        padding: 9
       action: keyboard_select
   #🔴表情：
     - # emoji_button
@@ -770,7 +770,7 @@ tool_bar:
         highlight: toolbar_icon_color
         normal: toolbar_icon_color  #字色（原图工具栏灰106,108,113）
         font_size: 17
-        padding: 10
+        padding: 13
       action: liquid_keyboard_emoji
 preset_keyboards:
   # 小米式符号面板：左栏常用/中文/英文/网址+锁+返回，右4列x5行白底网格（照用户截图）
@@ -4114,8 +4114,8 @@ preset_keyboards:
       - { click: 9, width: 22.6, key_text_size: 26 }
       - { click: '#', width: 15.4, key_back_color: off_key_back_color, key_text_size: 20, __include: styl/off_key }
       - { click: Keyboard_symbols, label: 符, width: 16.8, key_back_color: off_key_back_color, key_text_size: 20, __include: styl/off_key }
-      - { click: kb_return_num, label: 返回, width: 23.1, key_back_color: off_key_back_color, key_text_size: 20, __include: styl/off_key }
-      - { click: 0, width: 22.4, key_text_size: 26 }
+      - { click: kb_return_num, label: 返回, width: 22.6, key_back_color: off_key_back_color, key_text_size: 20, __include: styl/off_key }
+      - { click: 0, width: 22.6, key_text_size: 26 }
       - { click: space2, label: '⎵', width: 22.6, key_back_color: off_key_back_color, key_text_size: 24, __include: styl/off_key }
       - { click: Return, width: 15.4, key_back_color: off_key_back_color, __include: styl/off_key }
 

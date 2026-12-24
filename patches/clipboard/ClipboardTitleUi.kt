@@ -15,7 +15,7 @@ import splitties.views.dsl.core.Ui
  * 工具栏剪刀进来只有「剪贴板」，底栏右进来只有「常用语」，不做双标签。
  */
 class ClipboardTitleUi(override val ctx: Context, private val scope: ThemeScope) : Ui {
-    val backButton = circleButton("←").apply { contentDescription = "返回键盘"; textSize = 22f }
+    val backButton = circleButton("←").apply { contentDescription = "返回键盘"; textSize = 22f; rotation = -90f } // 左箭头旋转成下箭头，照原图且居中
     val addButton = circleButton("⊕").apply { contentDescription = "添加" }
 
     var onTabSelected: ((Int) -> Unit)? = null
@@ -76,7 +76,7 @@ class ClipboardTitleUi(override val ctx: Context, private val scope: ThemeScope)
     override val root = LinearLayout(ctx).apply {
         gravity = Gravity.CENTER_VERTICAL
         setBackgroundColor(scope.colors.backColor)
-        setPadding(ctx.dp(16), ctx.dp(4), ctx.dp(16), ctx.dp(4))
+        setPadding(ctx.dp(0), ctx.dp(4), ctx.dp(0), ctx.dp(4))
         addView(backButton)
         // 胶囊按内容宽居中：单标签时不再拉满整行只剩中间一小块白。
         addView(View(ctx).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })

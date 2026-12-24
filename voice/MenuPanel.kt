@@ -170,8 +170,8 @@ private fun openSettings(
 
 /** 四格菜单图标：统一细线矢量绘制（24 单位画布，线宽 1.45），不用 emoji。 */
 private enum class MenuIcon {
-    EDIT, VOICE, SKIN, FONT, DICT, PHRASE, ASSISTANT, FACE_TRANSLATE,
-    BIU, PHOTO, BLESSING, TRADITIONAL, OFFLINE_VOICE, CROSS_SCREEN,
+    EDIT, VOICE, SKIN, FONT, DICT, PHRASE, FACE_TRANSLATE,
+    PHOTO, BLESSING, TRADITIONAL, OFFLINE_VOICE, CROSS_SCREEN,
     NIGHT, KEYBOARD_ADJUST, SOUND, FONT_SIZE, TOOLBAR, GAME,
     LANGUAGE, MODE, SETTINGS, TRANSPARENCY, CUSTOM_PHRASE, PRIVACY,
     FEEDBACK, RETURN, AVATAR, KEYBOARD, CLIPBOARD,
@@ -291,22 +291,10 @@ private class MenuIconView(
                 bubble(c, 4f, 4.5f, 20f, 15.5f)
                 line(c, 8f, 9f, 16f, 9f); line(c, 8f, 12.5f, 13.5f, 12.5f)
             }
-            MenuIcon.ASSISTANT -> {
-                line(c, 7f, 8f, 7f, 5f); line(c, 17f, 8f, 17f, 5f)
-                c.drawCircle(7f, 4.2f, 1f, paint); c.drawCircle(17f, 4.2f, 1f, paint)
-                box(c, 5f, 8f, 19f, 19.5f, 4.5f)
-                c.drawCircle(9.5f, 12.5f, 0.9f, fill); c.drawCircle(14.5f, 12.5f, 0.9f, fill)
-                box(c, 9.5f, 15.2f, 14.5f, 17.2f, 1f)
-            }
             MenuIcon.FACE_TRANSLATE -> {
                 box(c, 9f, 4f, 20.5f, 14f, 3f)
                 bubble(c, 3.5f, 9f, 15.5f, 17.5f)
                 line(c, 6.5f, 12.2f, 12.5f, 12.2f); line(c, 6.5f, 15f, 10.5f, 15f)
-            }
-            MenuIcon.BIU -> {
-                c.drawCircle(12f, 10.5f, 7.5f, paint)
-                poly(c, 8f, 17f, 7f, 21f, 11f, 17.8f)
-                text(c, "Biu", 12f, 11f, 6.5f)
             }
             MenuIcon.PHOTO -> {
                 poly(c, 9f, 4.5f, 4.5f, 4.5f, 4.5f, 9f)
@@ -449,8 +437,7 @@ object MenuPanel {
         MenuIcon.EDIT to "编辑", MenuIcon.VOICE to "语音",
         MenuIcon.SKIN to "皮肤", MenuIcon.FONT to "字体",
         MenuIcon.DICT to "词库", MenuIcon.PHRASE to "常用语",
-        MenuIcon.ASSISTANT to "Mara 助手", MenuIcon.FACE_TRANSLATE to "面对面翻译",
-        MenuIcon.BIU to "BiuBiu神器", MenuIcon.PHOTO to "拍照输入",
+        MenuIcon.FACE_TRANSLATE to "面对面翻译", MenuIcon.PHOTO to "拍照输入",
         MenuIcon.BLESSING to "祝福语", MenuIcon.TRADITIONAL to "繁体输入",
         MenuIcon.OFFLINE_VOICE to "离线语音", MenuIcon.CROSS_SCREEN to "跨屏输入",
         MenuIcon.NIGHT to "夜间模式", MenuIcon.KEYBOARD_ADJUST to "键盘调节",

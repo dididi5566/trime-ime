@@ -1,11 +1,11 @@
 {
-  "version": 12,
-  "min_release": 30,
+  "version": 13,
+  "min_release": 31,
   "files": [
     {
       "source": "theme/trime-custom.trime.yaml",
       "target": "trime.yaml",
-      "sha256": "4585388b6eb0b3949ed376ca2eb671550d93fe0ee107019bc3f15e70003a0466"
+      "sha256": "de86fec3cf6c821d6d6e0ffc4eee585c676b70cb42ee012837769910c23ccc37"
     },
     {
       "source": "dict/custom_phrase.txt",
@@ -25,32 +25,32 @@
     {
       "source": "icons/grid.png",
       "target": "backgrounds/icons/grid.png",
-      "sha256": "5d3984a590b0c1cbd9fe19e6cc6bf489e42ce867935f0faaa3d89e2963695ac4"
+      "sha256": "b202da8be7cedb228c3cb532adc1fadf43721b5ce3d06864bf44cd13dfd50798"
     },
     {
       "source": "icons/emoji.png",
       "target": "backgrounds/icons/emoji.png",
-      "sha256": "15e99a981adc88c181acb99bb7145f1843ef102f06593966b1caeaff81add423"
+      "sha256": "b24826854b9af4c885bd2770fed36b8b7a94584cba164d11a8dcca215b2f5603"
     },
     {
       "source": "icons/keyboard.png",
       "target": "backgrounds/icons/keyboard.png",
-      "sha256": "2353c692587704038862f4bdd2f5c3a944ecb6222f3184bacedbc9a393789b82"
+      "sha256": "36e0169b5bd5446c931bf9bde439788c3d9c23d7bd408c3438310ccb2ff1b855"
     },
     {
       "source": "icons/translate.png",
       "target": "backgrounds/icons/translate.png",
-      "sha256": "4e5da3e26a0ede829109df8e52dbf099573e2baff2bfe899f306739ba2bad8dc"
+      "sha256": "0d65544ea4b4494f71b9e9ca83268115634a94f0ddf1d222593f35cc967ef216"
     },
     {
       "source": "icons/scissors.png",
       "target": "backgrounds/icons/scissors.png",
-      "sha256": "8aee332b12768644a6819ee33fa35642b21efa813ce35362a9813d12b460cdce"
+      "sha256": "384bf50cd1517a99f1b48bdef5d2cb31cd47a657c07948725a5cdbdbc51ef37f"
     },
     {
       "source": "icons/chevron.png",
       "target": "backgrounds/icons/chevron.png",
-      "sha256": "24894166b0f38f271eed63646cb87eda84f0fad6d5b71a5d80220c35eed3fac6"
+      "sha256": "19215e0a05e848bf64b7190b901b2aa5d2602f719a7e4ccd2ad40aa21ad304ce"
     },
     {
       "source": "config/wanxiang.custom.yaml",
