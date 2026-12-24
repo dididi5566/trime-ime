@@ -121,10 +121,12 @@ class KeyboardScreenshotTest {
     }
 
     private inner class FakeApi : RimeApi {
+        val options = mutableMapOf<String, Boolean>("simplification" to true)
         override val messageFlow: SharedFlow<RimeMessage<*>> = MutableSharedFlow()
         override val isReady = true
         override val schemaCached = fakeSchema()
-        override val statusCached = StatusProto(isComposing = false, isAsciiMode = false)
+        override val statusCached: StatusProto
+            get() = StatusProto(isComposing = false, isAsciiMode = options["ascii_mode"] ?: false)
         override val compositionCached = CompositionProto()
         override val hasMenu = false
         override val paging = false
@@ -149,8 +151,8 @@ class KeyboardScreenshotTest {
         override suspend fun commitComposition() = true
         override suspend fun clearComposition() {}
         override suspend fun getRawInput() = ""
-        override suspend fun setRuntimeOption(option: String, value: Boolean) {}
-        override suspend fun getRuntimeOption(option: String) = option == "simplification" // 简体开=繁体关，照真机默认
+        override suspend fun setRuntimeOption(option: String, value: Boolean) { options[option] = value }
+        override suspend fun getRuntimeOption(option: String) = options[option] ?: false
         override suspend fun setNullInputType(value: Boolean) {}
         override suspend fun getCandidates(startIndex: Int, limit: Int): Array<CandidateProto> {
             val all = (1..60).map { CandidateProto("候选$it", "", "$it") }
@@ -345,7 +347,7 @@ class KeyboardScreenshotTest {
                 ),
             ),
         )
-        shot("02-candidate", H + (28 * DENSITY).toInt())
+        shot("02-candidate") // 候选容器固定高，与主键盘同高
 
         inputView.handleMessageForTest(RimeMessage.CompositionMessage(CompositionProto()))
         inputView.handleMessageForTest(RimeMessage.BulkCandidatesMessage(Candidates.Bulk(total=0, highlighted=0, candidates=arrayOf())))
@@ -372,24 +374,26 @@ class KeyboardScreenshotTest {
             ),
         )
         TranslateBar.toggle(service)
-        // 翻译条占一行、工具栏还在，键盘变高 56dp，截图画布同步加高
-        shot("07-translate", H + (56 * DENSITY).toInt())
+        // 翻译条覆盖工具栏区，键盘总高不变（画布818）
+        shot("07-translate", 949) // 翻译条+工具栏+四行键，面板长高
         TranslateBar.dismiss()
 
         inputView.showClipboard(1)
         waitAsync()
-        shot("08-common-phrases")
+        shot("08-common-phrases", 874) // 页头加高24dp
 
         inputView.switchKeyboard("default")
         VoiceInput.showOverlay(service)
         shot("09-voice-silence")
         VoiceInput.bandLevels = FloatArray(57) { i -> (0.25f + 0.7f * kotlin.math.abs(kotlin.math.sin(i * 0.55f))) }
-        idle()
+        // 声纹弹簧要几帧才长起来，等它落定再拍（只 idle 一帧拍到的是静音点线）
+        repeat(20) { idle(); Thread.sleep(30) }
         shot("10-voice-speaking")
         VoiceInput.dismissForFinish()
 
         // v25 扩覆盖：英文/9键/符号子页/编辑键盘/菜单下半屏
         inputView.switchKeyboard("letter")
+        waitAsync(); idle()
         shot("16-english")
         inputView.switchKeyboard("9jian")
         shot("17-t9")
@@ -402,12 +406,19 @@ class KeyboardScreenshotTest {
         inputView.switchKeyboard("edit")
         shot("21-edit")
         inputView.switchKeyboard("default")
-        MenuPanel.toggle(service)
-        shot("22-menu-full")
+        MenuPanel.toggle(service); layoutHost()
+        val menuSv = host.walk().filterIsInstance<android.widget.ScrollView>().firstOrNull { it.isShown }
+        if (menuSv != null) {
+            // 滚到行界：不露半截残字，标签不与头像/颜拓重叠
+            val grid = menuSv.getChildAt(0) as android.view.ViewGroup
+            val rowH = grid.getChildAt(0).height
+            menuSv.scrollTo(0, rowH * 2); idle()
+        }
+        shot("22-menu-full") // 真滚动到中段，与05/34合起来覆盖全部25项
         MenuPanel.dismiss()
         inputView.showClipboard(0)
         waitAsync()
-        shot("23-clipboard")
+        shot("23-clipboard", 874)
 
 
         // v26 补覆盖：表情各页/长按弹窗/候选展开/翻译有字/常用语有内容/菜单下半屏/设置页
@@ -429,29 +440,41 @@ class KeyboardScreenshotTest {
         // 候选展开
         inputView.handleMessageForTest(RimeMessage.CompositionMessage(CompositionProto(2,2,0,2,"ta","他")))
         inputView.handleMessageForTest(RimeMessage.BulkCandidatesMessage(Candidates.Bulk(total=60, highlighted=0,
-            candidates=(1..8).map { CandidateProto("候选$it","","$it") }.toTypedArray())))
+            // 与02一致：真机词库ta顺序他她它𲰼塔踏塌榻，𲰼第4位
+            candidates=listOf("他","她","它","𲰼","塔","踏","塌","榻","獭").mapIndexed { i, s -> CandidateProto(s,"","${i+1}") }.toTypedArray())))
         layoutHost(); waitAsync(); layoutHost()
-        shot("30-candidate-many")
+        shot("30-candidate-many") // 单字候选填满一行到展开箭头
         val unroll = host.walk().firstOrNull { it.contentDescription == "展开候选" && it.visibility == View.VISIBLE }
-        if (unroll != null) { runCatching { unroll.performClick(); waitAsync(); shot("31-candidates-unrolled") }.onFailure { println("UNROLL FAILED: $it"); it.printStackTrace() } }
+        if (unroll != null) { runCatching { unroll.performClick(); waitAsync(); shot("31-candidates-unrolled")
+            val rv = host.walk().filterIsInstance<androidx.recyclerview.widget.RecyclerView>().filter { it.isShown }.maxByOrNull { it.height }
+            rv?.scrollBy(0, 100000); idle(); shot("42-candidates-unrolled-bottom") // 滚到底末行完整
+        }.onFailure { println("UNROLL FAILED: $it"); it.printStackTrace() } }
         inputView.switchKeyboard("default")
         inputView.handleMessageForTest(RimeMessage.CompositionMessage(CompositionProto()))
         inputView.handleMessageForTest(RimeMessage.BulkCandidatesMessage(Candidates.Bulk(total=0, highlighted=0, candidates=arrayOf())))
         TranslateBar.toggle(service)
-        TranslateBar.capture("明天上午十点开会，别忘了带合同")
-        shot("32-translate-text", H + (56 * DENSITY).toInt())
+        TranslateBar.capture("这是一句很长的中文用来验证翻译输入框会显示尾巴和光标不会把后面截掉看不见")
+        idle(); layoutHost(); idle()
+        shot("32-translate-text", 949) // 长句尾部+光标，工具栏Q行都在
+        TranslateBar.showResult(service, "This is a long sentence to verify the result row and its commit button")
+        shot("41-translate-result", 1119) // 结果行占自己的行
         TranslateBar.dismiss()
         runBlocking {
             CollectionHelper.deleteAll(skipPinned = false)
-            listOf("谢谢你的帮助","稍后回复你","地址发我一下","好的，收到","路上注意安全").forEachIndexed { i, t ->
+            listOf("谢谢你的帮助","这是一条比较长的常用语，用来验证长文本会换行完整显示，不会被卡片截断，后面还有一句补上","稍后回复你","地址发我一下","好的，收到","路上注意安全").forEachIndexed { i, t ->
                 CollectionHelper.insert(DatabaseBean(text=t, pinned=i==0, time=System.currentTimeMillis()-i*1000))
             }
         }
-        inputView.showClipboard(1); waitAsync(); shot("33-common-phrases-data")
+        inputView.showClipboard(1); waitAsync(); shot("33-common-phrases-data", 874)
         inputView.switchKeyboard("default")
         MenuPanel.toggle(service); layoutHost()
         val sv = host.walk().filterIsInstance<android.widget.ScrollView>().firstOrNull { it.isShown }
-        if (sv != null) { val max = (sv.getChildAt(0).height - sv.height).coerceAtLeast(0); sv.scrollTo(0, max); idle() }
+        if (sv != null) {
+            val max = (sv.getChildAt(0).height - sv.height).coerceAtLeast(0)
+            val grid = sv.getChildAt(0) as android.view.ViewGroup
+            val rowH = grid.getChildAt(0).height
+            sv.scrollTo(0, max); idle() // 滚到底：渐隐罩遮半截，意见反馈完整
+        }
         shot("34-menu-bottom")
         MenuPanel.dismiss()
         // v27：我的（账号+输入统计+每日报告）/ 剪贴板双标签
@@ -459,7 +482,7 @@ class KeyboardScreenshotTest {
         val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
         val cal = java.util.Calendar.getInstance()
         val ed = statsPrefs.edit().putLong("total", 128456L)
-            .putString("first_day", "2026-12-24")
+            .putString("first_day", "2024-06-01") // 示例数据自洽：两年多累计128456
         val seedCounts = listOf(326L, 512L, 289L, 640L, 198L, 455L, 720L)
         for (c in seedCounts) {
             ed.putLong("day_" + fmt.format(cal.time), c)
@@ -478,7 +501,7 @@ class KeyboardScreenshotTest {
                     }
             }
         }
-        inputView.showClipboard(0); waitAsync(); shot("37-clipboard-tabs")
+        inputView.showClipboard(0); waitAsync(); shot("37-clipboard-tabs", 874)
         inputView.switchKeyboard("default")
         // 深色模式：主键盘/菜单/翻译/常用语/符号面板都要是深色
         switchToDark()
@@ -490,12 +513,12 @@ class KeyboardScreenshotTest {
         MenuPanel.dismiss()
 
         TranslateBar.toggle(service)
-        shot("13-dark-translate", H + (56 * DENSITY).toInt())
+        shot("13-dark-translate", 949)
         TranslateBar.dismiss()
 
         inputView.showClipboard(1)
         waitAsync()
-        shot("14-dark-common-phrases")
+        shot("14-dark-common-phrases", 874)
 
         inputView.switchKeyboard("sym_mi_common")
         shot("15-dark-symbol")
@@ -507,6 +530,9 @@ class KeyboardScreenshotTest {
         inputView.switchKeyboard("default")
         VoiceInput.showOverlay(service)
         shot("26-dark-voice")
+        VoiceInput.bandLevels = FloatArray(57) { i -> (0.25f + 0.7f * kotlin.math.abs(kotlin.math.sin(i * 0.55f))) }
+        repeat(20) { idle(); Thread.sleep(30) }
+        shot("43-dark-voice-speaking") // 深色有声
         VoiceInput.dismissForFinish()
         layoutHost()
         val darkPopupKeys = host.walk().filterIsInstance<KeyView>().filter { it.hasPopup }
@@ -514,6 +540,13 @@ class KeyboardScreenshotTest {
             inputView.di.direct.instance<PopupDelegate>().dismissAll() }
         MyPage.show(service); waitAsync(); shot("39-dark-my-page")
         MyPage.dismiss()
+        // 深色候选展开
+        inputView.handleMessageForTest(RimeMessage.CompositionMessage(CompositionProto(2,2,0,2,"ta","他")))
+        inputView.handleMessageForTest(RimeMessage.BulkCandidatesMessage(Candidates.Bulk(total=60, highlighted=0,
+            candidates=(1..8).map { CandidateProto("候选$it","","$it") }.toTypedArray())))
+        layoutHost(); waitAsync(); layoutHost()
+        val darkUnroll = host.walk().firstOrNull { it.contentDescription == "展开候选" && it.visibility == View.VISIBLE }
+        if (darkUnroll != null) { runCatching { darkUnroll.performClick(); waitAsync(); shot("40-dark-candidates-unrolled") } }
         // 设置页
         runCatching {
             SetupActivity::class.java.getDeclaredField("shown").apply{isAccessible=true}.setBoolean(null,true)

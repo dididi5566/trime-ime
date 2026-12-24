@@ -43,7 +43,7 @@ class PreeditDelegate(override val di: DI) :
             floatArrayOf(endRadius, endRadius, startRadius, startRadius, 0f, 0f, 0f, 0f)
         }
         view.background = GradientDrawable().apply {
-            setColor(scope.colors.textBackColor)
+            setColor(0x00000000) // 透明底，拼音不压出选中丸缺口
             shape = GradientDrawable.RECTANGLE
             cornerRadii = radii
         }

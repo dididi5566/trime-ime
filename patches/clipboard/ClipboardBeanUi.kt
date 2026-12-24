@@ -18,6 +18,7 @@ import splitties.views.dsl.constraintlayout.bottomOfParent
 import splitties.views.dsl.constraintlayout.centerVertically
 import splitties.views.dsl.constraintlayout.constraintLayout
 import splitties.views.dsl.constraintlayout.endOfParent
+import splitties.views.dsl.constraintlayout.endToStartOf
 import splitties.views.dsl.constraintlayout.lParams
 import splitties.views.dsl.core.Ui
 import splitties.views.dsl.core.add
@@ -41,7 +42,7 @@ class ClipboardBeanUi(
             maxLines = 4
             textSize = 16f
             typeface = theme.fonts.key
-            setPaddingDp(16, 8, 34, 8)
+            setPaddingDp(18, 8, 52, 8)
             includeFontPadding = false
             gravity = android.view.Gravity.CENTER_VERTICAL
             ellipsize = TextUtils.TruncateAt.END
@@ -52,10 +53,17 @@ class ClipboardBeanUi(
         imageView {
             imageDrawable =
                 drawable(R.drawable.ic_baseline_push_pin_24)!!.apply {
-                    setTint(scope.colors.keySymbolColor)
-                    setAlpha(0.55f)
+                    setTint(scope.colors.commentTextColor)
+                    setAlpha(1f) // 置顶针看得清
                 }
         }
+
+    // 每条可见的操作入口（编辑/置顶/删除），不用靠长按猜
+    val moreButton = textView {
+        text = "⋯"; textSize = 20f; gravity = android.view.Gravity.CENTER
+        contentDescription = "更多操作"
+        setTextColor(scope.colors.commentTextColor)
+    }
 
     val layout =
         constraintLayout {
@@ -67,9 +75,16 @@ class ClipboardBeanUi(
             )
             add(
                 pin,
-                lParams(dp(16), dp(16)) {
+                lParams(dp(17), dp(17)) {
                     centerVertically()
-                    endOfParent(dp(10))
+                    endToStartOf(moreButton, dp(2))
+                },
+            )
+            add(
+                moreButton,
+                lParams(dp(34), dp(40)) {
+                    centerVertically()
+                    endOfParent(dp(4))
                 },
             )
         }
@@ -77,9 +92,9 @@ class ClipboardBeanUi(
     override val root =
         GestureFrame(ctx).apply {
             isClickable = true
-            minimumHeight = dp(42)
+            minimumHeight = dp(58) // 卡高135px（原图5047）
             background = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = dp(14).toFloat()
+                cornerRadius = dp(12f).toFloat() // 圆角约28px
                 setColor(scope.colors.keyBackColor)
             }
             add(layout, lParams(matchParent, matchParent))
@@ -97,9 +112,10 @@ class ClipboardBeanUi(
     /** Restyles the row after a scheme switch. */
     fun refreshColors() {
         textView.setTextColor(scope.colors.keyTextColor)
-        pin.drawable?.setTint(scope.colors.keySymbolColor)
+        pin.drawable?.setTint(scope.colors.commentTextColor)
+        moreButton.setTextColor(scope.colors.commentTextColor)
         root.background = android.graphics.drawable.GradientDrawable().apply {
-            cornerRadius = ctx.dp(14).toFloat()
+            cornerRadius = ctx.dp(12f).toFloat()
             setColor(scope.colors.keyBackColor)
         }
     }

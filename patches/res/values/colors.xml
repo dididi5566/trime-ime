@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<!--
+SPDX-FileCopyrightText: 2015 - 2024 Rime community
+
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
+<resources>
+    <color name="red_A700">#D50000</color>
+    <color name="red_400">#EF5350</color>
+    <color name="yellow_500">#FFEB3B</color>
+    <color name="yellow_800">#F9A825</color>
+    <color name="blue_500">#2196F3</color>
+    <color name="grey_400">#BDBDBD</color>
+    <color name="grey_700">#616161</color>
+
+    <!-- 本色彩方案取自 Rime 官网（https://rime.im） -->
+    <color name="colorPrimary">#EEEFF3</color> <!-- 顶栏浅色化，与键盘底色一致 -->
+    <color name="colorPrimaryDark">#DDE2E8</color>
+    <color name="colorAccent">#009BD1</color>  <!-- 浅强调色 -->
+    <color name="colorAccentDark">#317086</color> <!-- 深强调色 -->
+
+    <color name="toolbarForegroundColor">#161616</color>  <!-- 工具栏前景色 -->
+</resources>

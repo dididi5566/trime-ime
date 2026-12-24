@@ -96,7 +96,8 @@ class MainActivity : AppCompatActivity() {
         )
         WindowCompat
             .getInsetsController(window, window.decorView)
-            .isAppearanceLightStatusBars = false
+            .isAppearanceLightStatusBars =
+            AppCompatDelegate.getDefaultNightMode() != AppCompatDelegate.MODE_NIGHT_YES
 
         setContentView(binding.root)
         // always show toolbar back arrow icon
@@ -173,6 +174,9 @@ class MainActivity : AppCompatActivity() {
                 val route = intent.parcelable<NavigationRoute>(EXTRA_SETTINGS_ROUTE) ?: return
                 navController.popBackStack(NavigationRoute.Main, false)
                 navController.navigate(route)
+                if (intent.getBooleanExtra(EXTRA_CHECK_UPDATE, false)) {
+                    UpdateManager.checkNow(this@MainActivity, lifecycleScope)
+                }
             }
         }
     }
@@ -217,6 +221,8 @@ class MainActivity : AppCompatActivity() {
         menu.forEach { item ->
             // show menu item on demand
             item.isVisible = false
+            // 图标原图是白色，浅色顶栏上看不见，统一染前景色
+            item.icon?.setTint(ContextCompat.getColor(this, R.color.toolbarForegroundColor))
         }
     }
 
@@ -277,5 +283,6 @@ class MainActivity : AppCompatActivity() {
     companion object {
         const val ACTION_REQUEST_MIC = "${BuildConfig.APPLICATION_ID}.ACTION_REQUEST_MIC"
         const val EXTRA_SETTINGS_ROUTE = "${BuildConfig.APPLICATION_ID}.EXTRA_SETTINGS_ROUTE"
+        const val EXTRA_CHECK_UPDATE = "${BuildConfig.APPLICATION_ID}.EXTRA_CHECK_UPDATE"
     }
 }

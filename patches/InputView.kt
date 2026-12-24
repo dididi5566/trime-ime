@@ -107,7 +107,7 @@ class InputView(
         imageView {
             imageResource = R.drawable.ic_bottom_keyboard_outline
             scaleType = ImageView.ScaleType.FIT_CENTER
-            setPadding(dp(6), dp(6), dp(6), dp(6))
+            setPadding(dp(15), dp(9), dp(15), dp(3)) // 左下58x52（原图）
             contentDescription = "切换输入法"
             setOnClickListener { inputMethodManager.showInputMethodPicker() }
             setOnLongClickListener {
@@ -120,9 +120,16 @@ class InputView(
         imageView {
             imageResource = R.drawable.ic_bottom_clipboard_outline
             scaleType = ImageView.ScaleType.FIT_CENTER
-            setPadding(dp(6), dp(6), dp(6), dp(6))
+            setPadding(dp(16), dp(10), dp(16), dp(4)) // 右下57x57（原图）
             contentDescription = "常用语"
-            setOnClickListener { windowManager.attachWindow(ClipboardWindow(di, 1)) }
+            setOnClickListener {
+                // 已在常用语/剪贴板页再点右下角回键盘，不重复打开同一页
+                if (windowManager.currentWindowClass() == ClipboardWindow::class.java) {
+                    windowManager.attachWindow(KeyboardWindow)
+                } else {
+                    windowManager.attachWindow(ClipboardWindow(di, 1))
+                }
+            }
         }
 
     // 底栏中间滑动光标区：左右滑动移动光标（照她原输入法底栏中间手势）。
@@ -170,7 +177,7 @@ class InputView(
                 bottomLeftButton,
                 FrameLayout.LayoutParams(dp(56), dp(42)).apply {
                     gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL
-                    marginStart = 0
+                    marginStart = dp(3)
                 },
             )
             addView(
@@ -187,7 +194,7 @@ class InputView(
                 bottomRightButton,
                 FrameLayout.LayoutParams(dp(56), dp(42)).apply {
                     gravity = android.view.Gravity.END or android.view.Gravity.CENTER_VERTICAL
-                    marginEnd = 0
+                    marginEnd = dp(3)
                 },
             )
         }
@@ -246,7 +253,7 @@ class InputView(
         get() {
             val value =
                 if (context.isLandscapeMode()) keyboardSidePaddingLandscape else keyboardSidePadding
-            return dp(value)
+            return kotlin.math.round(dp(value)).toInt()
         }
 
     private var lastAppearanceState = Triple(false, false, false)
@@ -366,13 +373,18 @@ class InputView(
 
         updateKeyboardSize()
 
-        add(
+        // 拼音行塞进候选栏顶部14dp：容器固定高，组字时键盘不跳高、拼音不裁。
+        (keyboardView as ViewGroup).addView(
             preedit.ui.root,
-            lParams(wrapContent, wrapContent) {
-                above(keyboardView)
-                startOfParent()
+            ConstraintLayout.LayoutParams(
+                ConstraintLayout.LayoutParams.MATCH_PARENT, dp(14),
+            ).apply {
+                topToTop = ConstraintLayout.LayoutParams.PARENT_ID
+                startToStart = ConstraintLayout.LayoutParams.PARENT_ID
+                endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
             },
         )
+        preedit.ui.root.bringToFront()
 
         add(
             keyboardView,
@@ -423,8 +435,9 @@ class InputView(
                 endToStartOf(rightPaddingSpace)
             }
         }
-        preedit.ui.root.setPadding(sidePadding + dp(4), dp(6), sidePadding, dp(2))
-        inputBar.view.setPadding(sidePadding, 0, sidePadding, 0)
+        // 工具栏/候选栏边距固定20dp（图标中心109/812），不随键盘边距17.1dp走
+        preedit.ui.root.setPadding(dp(24), 0, dp(20), 0)
+        inputBar.view.setPadding(dp(20), 0, dp(20), 0)
     }
 
     override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
@@ -448,20 +461,29 @@ class InputView(
 
     /**
      * 面板只占键盘区：盖住工具栏+按键区，底部左右图标栏保留。
-     * topOnly（翻译条）不盖工具栏：进顶部附加行，键盘变高一行，
-     * 翻译条和工具栏两行都在；移除后附加行高度自动归零。
+     * topOnly（翻译条）覆盖工具栏区，键盘总高不变。
      */
     fun attachOverlay(view: View, topOnly: Boolean, heightDp: Int? = null) {
         (view.parent as? ViewGroup)?.removeView(view)
         if (topOnly) {
-            topExtraSlot.removeAllViews()
+            // 翻译条占工具栏上方自己的行（原图5021：翻译条+工具栏+四行键），
+            // 面板向上长高，工具栏和Q行都不被盖；结果行再加一行。
             topExtraSlot.addView(
                 view,
                 FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT,
-                    heightDp?.let { dp(it) } ?: FrameLayout.LayoutParams.WRAP_CONTENT,
+                    heightDp?.let { dp(it) } ?: dp(56),
                 ),
             )
+            view.bringToFront()
+            preedit.ui.root.visibility = View.GONE
+            view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {}
+                override fun onViewDetachedFromWindow(v: View) {
+                    if (preedit.ui.visible) preedit.ui.root.visibility = View.VISIBLE
+                    v.removeOnAttachStateChangeListener(this)
+                }
+            })
             return
         }
         val host = keyboardView as ViewGroup

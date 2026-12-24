@@ -64,6 +64,17 @@ class AppPrefs(
         private var defaultInstance: AppPrefs? = null
 
         fun initDefault(sharedPreferences: SharedPreferences): AppPrefs {
+            // v32 一次迁移：已存设置设备强制候选填满（AUTO_FILL+每行8），只跑一次
+            if (!sharedPreferences.getBoolean("migrated_candidate_fill_v32", false)) {
+                sharedPreferences.edit()
+                    .putString(
+                        Keyboard.HORIZONTAL_CANDIDATE_MODE,
+                        CompactCandidateMode.AUTO_FILL.name,
+                    )
+                    .putInt(Keyboard.MAX_SPAN_COUNT, 8)
+                    .putBoolean("migrated_candidate_fill_v32", true)
+                    .apply()
+            }
             val instance = AppPrefs(sharedPreferences)
             defaultInstance = instance
             sharedPreferences.registerOnSharedPreferenceChangeListener(
@@ -308,12 +319,12 @@ class AppPrefs(
             "dp",
         )
 
-        val horizontalCandidateMode = enum(R.string.horizontal_candidate_style, HORIZONTAL_CANDIDATE_MODE, CompactCandidateMode.NEVER_FILL)
+        val horizontalCandidateMode = enum(R.string.horizontal_candidate_style, HORIZONTAL_CANDIDATE_MODE, CompactCandidateMode.AUTO_FILL) // 候选填满一行
 
         val maxSpanCount = int(
             R.string.max_span_count,
             MAX_SPAN_COUNT,
-            6,
+            8,
             1,
             10,
             enableUiOn = {

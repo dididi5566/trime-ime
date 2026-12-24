@@ -22,7 +22,7 @@ conf:
     key_back_color: off_key_back_color
     hilited_key_back_color: hilited_main_back_color
   num_line14:
-    height: 52 # 数字行按键高度
+    height: 51.5 # 数字行按键高度
     width: 10 # 数字行按键宽度
     key_back_color: off_key_back_color
     hilited_key_back_color: hilited_key_back_color
@@ -65,7 +65,7 @@ preedit: # 预编辑文本视图参数
   top_start_radius: 4 # 始上端圆角（浮点）
   top_end_radius: 4 # 末上端圆角（浮点）
   foreground: # 前景样式
-    font_size: 16 # 预编辑字体大小（浮点）
+    font_size: 12 # 预编辑字体大小（塞进候选栏顶部14dp）
 window: # 候选悬浮窗（旧 style/window+layout 已废弃，迁移到顶层 window 模型）
   insets: { vertical: 4, horizontal: 4 }
   item_padding: { vertical: 2, horizontal: 8 }
@@ -79,7 +79,7 @@ window: # 候选悬浮窗（旧 style/window+layout 已废弃，迁移到顶层 
 style:
   keyboard_height: 238 #锁定键盘高度，避免切换时键盘高度变化而造成闪烁
   keyboard_height_land: 200 #锁定横屏下键盘高度，避免切换时键盘高度变化而造成闪烁
-  keyboard_padding: 20 #边距48px/921宽反推20.5dp取20 竖屏模式下，屏幕左右两侧与键盘的距离（曲面屏减少误触）
+  keyboard_padding: 17.1 #视觉边距44px=格边距40px(17.1dp)+半间隙4px 竖屏模式下，屏幕左右两侧与键盘的距离（曲面屏减少误触）
   keyboard_padding_left: 15 #竖屏屏模式下，左手键盘布局，屏幕左侧与键盘的距离
   keyboard_padding_right: 15 #竖屏屏模式下，左手键盘布局，屏幕右侧与键盘的距离
   keyboard_padding_bottom: 0 #竖屏模式下，屏幕下边缘与键盘的距离（避免误触发全面屏手势）
@@ -92,11 +92,11 @@ style:
   ## 候选
   # 高亮由Rime highlightedIndex自动驱动，源码无candidate_use_cursor字段（已删）
   candidate_view_height: 54 #候选区高度（截图工具栏行129px≈50dp，与工具栏同高不跳）（栏总高=此值+comment_height）
-  candidate_padding: 7 #候选项内边距
-  candidate_spacing: 3 #候选间距
+  candidate_padding: 5 #候选项内边距（收紧）
+  candidate_spacing: 2 #候选间距（收紧）
   candidate_corner_radius: 8 #高亮候选圆角（与按键圆角7同档，药丸感照原版）
   candidate_font: [MiSans-Regular.ttf, LXGWWenKaiLite-Regular.ttf] #候选字型
-  candidate_text_size: 20 #候选字号（与键字号20齐平，21偏大挤掉候选个数）
+  candidate_text_size: 21 #候选字号（放大一档，𲰼男也更清楚）
   ## 编码
   comment_position: right # 注释使用覆盖样式right  top  overlay
   # candidate_text_vertical_bias/comment_vertical_bias仅overlay模式生效，right模式不用
@@ -105,12 +105,12 @@ style:
   comment_text_size: 12 #编码提示字号
 
   # 按键区
-  horizontal_gap: 5 #键水平间距12px反推5.1dp （截图间距12px/921宽）
-  vertical_gap: 6 #键盘行距（截图行间33px）
+  horizontal_gap: 3.4 #键水平间距8px/2.345
+  vertical_gap: 10.7 #行距25px：格高138-键高113
   ## 主按键
   key_height: 50 #键高（截图112px）
   key_width: 10 #键宽，占屏幕宽的百分比
-  round_corner: 7 #按键圆角半径（截图14px）
+  round_corner: 6.4 #按键圆角半径15px
   shadow_radius: 2 #按键阴影半径
   key_font: [MiSans-Regular.ttf, LXGWWenKaiLite-Regular.ttf] #键盘字型
   latin_font: [MiSans-Regular.ttf, LXGWWenKaiLite-Regular.ttf] #西文字型
@@ -123,7 +123,7 @@ style:
   popup_font: [MiSans-Regular.ttf, LXGWWenKaiLite-Regular.ttf] #按键提示字型
   popup_width: 46 #按键提示宽度
   popup_height: 50 #按键提示高度（原10dp几乎看不见）
-  popup_bottom_margin: 62 #按键提示底边距（使预览浮在按键上方）
+  popup_bottom_margin: 74 #弹窗上移 #按键提示底边距（使预览浮在按键上方）
   popup_key_height: 44 #长按弹窗内键高度（原6dp）
   popup_text_size: 20 #按键提示字号（原5sp）
   enter_label_mode: 0 #回车固定箭头不随App动作变 回车键优先显示App动作标签，其次下方中文标签
@@ -219,7 +219,7 @@ preset_color_schemes:
     hilited_candidate_back_color: 0xDDE2E8
     hilited_candidate_text_color: 0x161616
     key_text_color: 0x161616
-    key_symbol_color: 0xB9BCC3
+    key_symbol_color: 0xA8ABB3 #键面小符号加深一档（原图约B3）
     off_key_text_color: 0x161616
     shadow_color: 0xD3D6DC
     key_border_color: 0xEEEFF3
@@ -286,7 +286,7 @@ preset_color_schemes:
     keyboard_back_color: 0x1E1E22
     candidate_text_color: 0xE8E9ED #非高亮略压暗，高亮纯白拉开层次
     toolbar_icon_color: 0xA7ABB3 #工具栏图标深色版（原C9CDD4对比度10.4太亮抢候选字，A7ABB3为7.2，浅色版4.57）
-    hilited_candidate_back_color: 0x3A3A40
+    hilited_candidate_back_color: 0x4A4A54 #深色候选选中加强
     hilited_candidate_text_color: 0xFFFFFF
     comment_text_color: 0x9A9AA2 #对比度5.95
     hilited_comment_text_color: 0xB9BCC4 #高亮提示弱于高亮候选字纯白
@@ -302,23 +302,26 @@ preset_color_schemes:
     hilited_main_back_color: 0x55555E
     space_back_color: 0x36373D
     hilited_space_back_color: 0x55555E
-    off_key_back_color: 0x2B2B30
-    hilited_off_key_back_color: 0x45454D
+    off_key_back_color: 0x4D4D57 #深色功能键与主键盘拉开对比
+    hilited_popup_back_color: 0x6E6E7C #深色弹窗选中加强
+    popup_back_color: 0x3A3A42
+    popup_text_color: 0xFFFFFF
+    hilited_off_key_back_color: 0x55555E
     hilited_off_key_text_color: 0xFFFFFF
     on_key_back_color: 0x55555E
     on_key_text_color: 0xFFFFFF
     hilited_on_key_back_color: 0x6A6A74
-    enter_back_color: 0x3F4048 #深色功能键层次：回车亮一档
+    enter_back_color: 0x4D4D57 #深色回车与功能键统一
     enter_text_color: 0xF2F2F5
     enter_symbol_color: 0xF2F2F5
-    hilited_enter_back_color: 0x45454D
+    hilited_enter_back_color: 0x55555E
     key_back_color: 0x36373D
     hilited_key_back_color: 0x55555E
-    off_sym_back_color: 0x2B2B30
-    hilited_off_sym_back_color: 0x45454D
-    enter_sym_back_color: 0x2B2B30
-    hilited_enter_sym_back_color: 0x45454D
-    menu_back_color: 0x2B2B30
+    off_sym_back_color: 0x4D4D57
+    hilited_off_sym_back_color: 0x55555E
+    enter_sym_back_color: 0x4D4D57
+    hilited_enter_sym_back_color: 0x55555E
+    menu_back_color: 0x45454D
     menu_text_color: 0xF2F2F5
     hilited_menu_back_color: 0x36373D
     hilited_menu_text_color: 0xFFFFFF
@@ -463,8 +466,8 @@ styl:
     key_text_size: 24
 
   # 小米式符号面板（左分类栏+右4列白底网格，照用户截图）
-  sym_mi_cell: #右网格格子：整块白底+1px细线分隔（照她截图量：格172px、分隔线1px），外角圆角由KeyView画
-    width: 20.8
+  sym_mi_cell: #右网格格子172px、左栏130px
+    width: 20.5
     round_corner: 0
     key_back_color: key_back_color
     hilited_key_back_color: hilited_main_back_color
@@ -501,7 +504,7 @@ liquid_keyboard:
   # 源码仅读 single_width/key_height/margin_x/fixed_key_bar/keyboards，
   # row/row_land/key_height_land/vertical_gap/author 均被忽略，已删
   key_height: 46      #格高（源码格高实际由字号20+上下内边距决定，此值与格宽同档留作一致）
-  single_width: 44    #格宽：底栏时约7列（原48+右侧竖栏只剩约6列）；内边距源码写死左右各8，文字区30，表情20字号不缩放
+  single_width: 47    #格宽：7列居中占满，右侧不再空115px
   margin_x: 1       #左右按键间隙
   fixed_key_bar:     # 固定按键条（照常用输入法放底部：返回/空格/退格/回车，不再占右侧一列格子）
     position: bottom
@@ -520,15 +523,15 @@ liquid_keyboard:
   emoji:
     name: 表情
     type: SINGLE
-    keys: "😂😀😃😄😁😆😅🤣🙂🙃🫠😉😊😇🥰😍🤩😘😗☺😚😙🥲😋😛😜🤪😝🤑🤗🤭🫢🫣🤫🤔🫡🤐🤨😐😑😶🫥😏😒🙄😬🤥😌😔😪🤤😴😷🤒🤕🤢🤮🤧🥵🥶🥴😵🤯🤠🥳🥸😎🤓🧐😕🫤😟🙁☹😮😯😲😳🥺🥹😦😧😨😰😥😢😭😱😖😣😞😓😩😫🥱😤😡😠🤬😈👿💀☠💩🤡👹👺👻👽👾🤖😺😸😹😻😼😽🙀😿😾🙈🙉🙊💌💘💝💖💗💓💞💕💟❣💔❤🧡💛💚💙💜🤎🖤🤍💋💯💢💥💫💦💨🕳💬🗨🗯💭💤"
+    keys: "😀😃😄😁😆😅😂🙂🙃🫠😉😊😇🥰😍🤩😘😗☺😚😙🥲😋😛😜🤪😝🤑🤗🤭🫢🫣🤫🤔🫡🤐🤨😐😑😶🫥😏😒🙄😬🤥😌😔😪🤤😴😷🤒🤕🤢🤮🤧🥵🥶🥴😵🤯🤠🥳🥸😎🤓🧐😕🫤😟🙁☹️😮😯😲😳🥺🥹😦😧😨😰😥😢😭😱😖😣😞😓😩😫🥱😤😡😠🤬😈👿💀☠️💩🤡👹👺👻👽👾🤖😺😸😹😻😼😽🙀😿😾🙈🙉🙊💌💘💝💖💗💓💞💕💟❣💔❤️🧡💛💚💙💜🤎🖤🤍💋💯💢💥💫💦💨🕳💬🗨🗯💭💤"
   emoji_hand:
     name: 手势
     type: SINGLE
-    keys: "👋🤚🖐✋🖖🫱🫲🫳🫴👌🤌🤏✌🤞🫰🤟🤘🤙👈👉👆🖕👇☝🫵👍👎✊👊🤛🤜👏🙌🫶👐🤲🤝🙏✍💅🤳💪🦾🦿🦵🦶👂🦻👃🧠🫀🫁🦷🦴👀👁👅👄🫦"
+    keys: "👋🤚🖐✋️🖖🫱🫲🫳🫴👌🤌🤏✌🤞🫰🤟🤘🤙👈👉👆🖕👇🫵👍👎✊️👊🤛🤜👏🙌🫶👐🤲🤝🙏✍💅🤳💪🦾🦿🦵🦶👂🦻👃🧠🫀🫁🦷🦴👀👁👅👄🫦"
   emoji_people:
     name: 人物
     type: SINGLE
-    keys: "👶🧒👦👧🧑👱👨🧔👩🧓👴👵🙍🙎🙅🙆💁🙋🧏🙇🤦🤷👮🕵💂🥷👷🫅🤴👸👳👲🧕🤵👰🤰🫃🫄🤱👼🎅🤶🦸🦹🧙🧚🧛🧜🧝🧞🧟🧌💆💇🚶🧍🧎🏃💃🕺🕴👯🧖🧗🤺🏇⛷🏂🏌🏄🚣🏊⛹🏋🚴🚵🤸🤼🤽🤾🤹🧘🛀🛌👭👫👬💏💑👪🗣👤👥🫂👣"
+    keys: "👶🧒👦👧🧑👱👨🧔👩🧓👴👵🙍🙎🙅🙆💁🙋🙇🤦🤷👮🕵💂🥷👷🫅🤴👸👳👲🧕🤵👰🤰🫃🫄🤱👼🎅🤶🦸🦹🧙🧚🧛🧜🧝🧞🧟🧌💆💇🚶🧍🧎🏃💃🕺🕴👯🧖🧗🤺🏇⛷🏂🏌🏄🚣🏊⛹🏋🚴🚵🤸🤼🤽🤾🤹🧘🛀🛌👭👫👬💏💑👪🗣👤👥🫂👣"
   emoji_animal:
     name: 动物
     type: SINGLE
@@ -540,11 +543,11 @@ liquid_keyboard:
   emoji_travel:
     name: 旅行
     type: SINGLE
-    keys: "🌍🌎🌏🌐🗺🗾🧭🏔⛰🌋🗻🏕🏖🏜🏝🏞🏟🏛🏗🧱🪨🪵🛖🏘🏚🏠🏡🏢🏣🏤🏥🏦🏨🏩🏪🏫🏬🏭🏯🏰💒🗼🗽⛪🕌🛕🕍⛩🕋⛲⛺🌁🌃🏙🌄🌅🌆🌇🌉♨🎠🛝🎡🎢💈🎪🚂🚃🚄🚅🚆🚇🚈🚉🚊🚝🚞🚋🚌🚍🚎🚐🚑🚒🚓🚔🚕🚖🚗🚘🚙🛻🚚🚛🚜🏎🏍🛵🦽🦼🛺🚲🛴🛹🛼🚏🛣🛤🛢⛽🛞🚨🚥🚦🛑🚧⚓🛟⛵🛶🚤🛳⛴🛥🚢✈🛩🛫🛬🪂💺🚁🚟🚠🚡🛰🚀🛸🛎🧳⌛⏳⌚⏰⏱⏲🕰🕛🕧🕐🕜🕑🕝🕒🕞🕓🕟🕔🕠🕕🕡🕖🕢🕗🕣🕘🕤🕙🕥🕚🕦🌑🌒🌓🌔🌕🌖🌗🌘🌙🌚🌛🌜🌡☀🌝🌞🪐⭐🌟🌠🌌☁⛅⛈🌤🌥🌦🌧🌨🌩🌪🌫🌬🌀🌈🌂☂☔⛱⚡❄☃⛄☄🔥💧🌊"
+    keys: "🌍🌎🌏🌐🗺🗾🧭🏔🌋🗻🏕🏖🏜🏝🏞🏟🏛🏗🧱🪨🪵🛖🏘🏚🏠🏡🏢🏣🏤🏥🏦🏨🏩🏪🏫🏬🏭🏯🏰💒🗼🗽⛪🕌🛕🕍⛩🕋⛲⛺🌁🌃🏙🌄🌅🌆🌇🌉♨🎠🛝🎡🎢💈🎪🚂🚃🚄🚅🚆🚇🚈🚉🚊🚝🚞🚋🚌🚍🚎🚐🚑🚒🚓🚔🚕🚖🚗🚘🚙🛻🚚🚛🚜🏎🏍🛵🦽🦼🛺🚲🛴🛹🛼🚏🛣🛤🛢⛽🛞🚨🚥🚦🛑🚧⚓🛟⛵🛶🚤🛳⛴🛥🚢✈🛩🛫🛬🪂💺🚁🚟🚠🚡🛰🚀🛸🛎🧳⌛⏳⌚⏰⏱⏲🕰🕛🕧🕐🕜🕑🕝🕒🕞🕓🕟🕔🕠🕕🕡🕖🕢🕗🕣🕘🕤🕙🕥🕚🕦🌑🌒🌓🌔🌕🌖🌗🌘🌙🌚🌛🌜🌡☀🌝🌞🪐⭐🌟🌠🌌☁⛅⛈🌤🌥🌦🌧🌨🌩🌪🌫🌬🌀🌈🌂☂☔⛱⚡❄☃⛄☄🔥💧🌊"
   emoji_activity:
     name: 活动
     type: SINGLE
-    keys: "🎃🎄🎆🎇🧨✨🎈🎉🎊🎋🎍🎎🎏🎐🎑🧧🎀🎁🎗🎟🎫🎖🏆🏅🥇🥈🥉⚽⚾🥎🏀🏐🏈🏉🎾🥏🎳🏏🏑🏒🥍🏓🏸🥊🥋🥅⛳⛸🎣🤿🎽🎿🛷🥌🎯🪀🪁🎱🔮🪄🎮🕹🎰🎲🧩🧸🪅🪩🪆♠♥♦♣♟🃏🀄🎴🔫🎭🖼🎨🧵🪡🧶🪢👓🕶🥽🥼🦺👔👕👖🧣🧤🧥🧦👗👘🥻🩱🩲🩳👙👚👛👜👝🛍🎒🩴👞👟🥾🥿👠👡🩰👢👑👒🎩🎓🧢🪖⛑📿💄💍💎"
+    keys: "🎃🎄🎆🎇🧨✨️🎈🎉🎊🎋🎍🎎🎏🎐🎑🧧🎀🎁🎗🎟🎫🎖🏆🏅🥇🥈🥉⚽️⚾🥎🏀🏐🏈🏉🎾🥏🎳🏏🏑🏒🥍🏓🏸🥊🥋🥅⛳⛸🎣🤿🎽🎿🛷🥌🎯🪀🪁🎱🔮🪄🎮🕹🎰🎲🧩🧸🪅🪩🪆♠♥♦♣♟🃏🀄🎴🔫🎭🖼🎨🧵🪡🧶🪢👓🕶🥽🥼🦺👔👕👖🧣🧤🧥🧦👗👘🥻🩱🩲🩳👙👚👛👜👝🛍🎒🩴👞👟🥾🥿👠👡🩰👢👑👒🎩🎓🧢🪖⛑📿💄💍💎"
   emoji_object:
     name: 物品
     type: SINGLE
@@ -552,7 +555,7 @@ liquid_keyboard:
   emoji_symbol:
     name: 符号
     type: SINGLE
-    keys: "🏧🚮🚰♿🚹🚺🚻🚼🚾🛂🛃🛄🛅⚠🚸⛔🚫🚳🚭🚯🚱🚷📵🔞☢☣⬆↗➡↘⬇↙⬅↖↕↔↩↪⤴⤵🔃🔄🔙🔚🔛🔜🔝🛐⚛🕉✡☸☯✝☦☪☮🕎🔯♈♉♊♋♌♍♎♏♐♑♒♓⛎🔀🔁🔂▶⏩⏭⏯◀⏪⏮🔼⏫🔽⏬⏸⏹⏺⏏🎦🔅🔆📶📳📴♀♂⚧✖➕➖➗🟰♾‼⁉❓❔❕❗〰💱💲⚕♻⚜🔱📛🔰⭕✅☑✔❌❎➰➿〽✳✴❇©®™🔟🔠🔡🔢🔣🔤🅰🆎🅱🆑🆒🆓ℹ🆔Ⓜ🆕🆖🅾🆗🅿🆘🆙🆚🈁🈂🈷🈶🈯🉐🈹🈚🈲🉑🈸🈴🈳㊗㊙🈺🈵🔴🟠🟡🟢🔵🟣🟤⚫⚪🟥🟧🟨🟩🟦🟪🟫⬛⬜◼◻◾◽▪▫🔶🔷🔸🔹🔺🔻💠🔘🔳🔲🏁🚩🎌🏴🏳"
+    keys: "🏧🚮🚰♿️🚹🚺🚻🚼🚾🛂🛃🛄🛅⚠️🚸⛔️🚫🚳🚭🚯🚱🚷📵🔞☢☣⬆↗➡↘⬇↙⬅↖↕↔↩↪⤴⤵🔃🔄🔙🔚🔛🔜🔝🛐⚛🕉✡☸☯✝☦☪☮🕎🔯♈♉♊♋♌♍♎♏♐♑♒♓⛎🔀🔁🔂▶⏩⏭⏯◀⏪⏮🔼⏫🔽⏬⏸⏹⏺⏏🎦🔅🔆📶📳📴♀♂⚧✖➕➖➗🟰♾‼⁉❓❔❕❗〰💱💲⚕♻⚜🔱📛🔰⭕✅☑✔❌❎➰➿〽✳✴❇©®™🔟🔠🔡🔢🔣🔤🅰🆎🅱🆑🆒🆓ℹ🆔Ⓜ🆕🆖🅾🆗🅿🆘🆙🆚🈁🈂🈷🈶🈯🉐🈹🈚🈲🉑🈸🈴🈳㊗㊙🈺🈵🔴🟠🟡🟢🔵🟣🟤⚫⚪🟥🟧🟨🟩🟦🟪🟫⬛⬜◼◻◾◽▪▫🔶🔷🔸🔹🔺🔻💠🔘🔳🔲🏁🚩🎌🏴🏳"
   ywz:
     name: 颜文字
     type: SINGLE
@@ -621,19 +624,20 @@ liquid_keyboard:
   url:
     name: 网址
     type: SINGLE
-    keys: [".com", ".cn", ".net", ".org", "@", "www.", "http://", "https://", "/", ":", ".", "-", "_", "~", "?", "&", "=", "#", "%", "+"]
+    keys: [".com", ".cn", ".net", ".org", "@", "www.", "http://", "https://", "/", ":", ".", "-", "_", "~", "?", "&", "=", "#", "%", "+", ".io", ".co", ".me", ".cc", ".xyz", ".gov", ".edu", "ftp://"]
   math:   #tab名称
     type: SINGLE
     name: 数学
-    keys: "≈＝≠≌<>≤≥≡()[]{}-+±×*/÷&∥%‰‱°′″∫∮∯∬∭∰∞∑∧∏∈∵∴⊥∝∨∪•√〒∝∽∈∩∧⊙⌒∥∟∣∂∆∞≌∉∪∨⊕⊿⊥∠∫∬∭"  #tab中的按键列表
+    keys: ["≈", "＝", "≠", "≌", "<", ">", "≡", "≤", "≥", { click: "(", label: "（" }, { click: ")", label: "）" }, { click: "[", label: "［" }, { click: "]", label: "］" }, "×", { click: "{", label: "｛" }, { click: "}", label: "｝" }, "-", "+", "±", "*", "/", "÷", "&", "∥", "%", "°", "′", "″", "∫", "∮", "∯", "∬", "∭", "∰", "∞", "∑", "∧", "∏", "∈", "∵", "∴", "⊥", "∝", "∨", "∪", "•", "√", "〒", "∽", "∩", "⊙", "⌒", "∟", "∣", "∂", "∆", "∉", "⊕", "⊿", "∠"]
   ascii:
-    keys: ",.?!:;/\\|*-+=^$`'\"^~@#%&()[]{}_"
+    keys: [",", ".", "?", "!", ":", ";", "/", "|", "*", "-", "+", "=", "^", "$", "`", "'", "\"", "~", "@", "#", "%", "&", { click: "(", label: "（" }, { click: ")", label: "）" }, { click: "[", label: "［" }, { click: "]", label: "］" }, { click: "{", label: "｛" }, { click: "}", label: "｝" }, "<", ">", "_"]
     name: "英文"
     type: SINGLE
   cn:
     type: SINGLE
     name: 中文
-    keys:  #keys列表可以使用多种格式混合书写。
+    # 7列成对同行：每行三对+一单，右单引号是’
+    keys:
       - ，
       - 。
       - ？
@@ -644,19 +648,17 @@ liquid_keyboard:
       - “
       - ”
       - ‘
-      - ·
-      - ……
-      - { click: "-" }
-      - { click: "——", label: "破折" }
-      # - { click: "" } # 内容为空可以强制令键盘从此处新起一行
+      - ’
       - （
       - ）
+      - ……
       - 【
       - 】
       - 《
       - 》
       - ［
       - ］
+      - { click: "——", label: "破折" }
       - ｛
       - ｝
       - 「
@@ -667,23 +669,23 @@ liquid_keyboard:
   symbol:
     name: 特殊
     type: SINGLE
-    keys: "△▽○◇□☆▲▼●◆■★▷◁▶◀♻♲†⚝✡⚹✦✸✹￼�×⌫☑☒✅❎✔✘✓✗☀☼☽☾◑◐㏂㏘☭♀♂☹☻☠☜☝☞☚☟☛▪•‥…∷※♩♪♫♬§°♭♯♮‖¶№◎¤۞℗®©卍卐℡™㏇Φ⇦⇧⇨⇩⇪↖↑↗←↔→↙↓↘⇄⇅⇆⇤↩⇥▸◂▴▾◤◥◣◢㊤㊧㊥㊨㊦❏❐◲〼▢▣↶✁↷✍⏍ϟ📝✎✆☱☰☴⚿⛮⚙☲☯☵⛶☩☐☳☷☶💬🗨⟲ღ✈☂🎤🌐🔍"
+    keys: "△▽○◇□☆▲▼●◆■★▷◁▶◀♻♲†⚝✡⚹✦✸✹×⌫☑☒✅❎✔✘✓✗☀☼☽☾◑◐㏂㏘☭♀♂☹☻☠☜☝☞☚☟☛▪•‥…∷※♩♪♫♬§°♭♯♮‖¶№◎¤۞℗®©卍卐℡™㏇Φ⇦⇧⇨⇩⇪↖↑↗←↔→↙↓↘⇄⇅⇆⇤↩⇥▸◂▴▾◤◥◣◢㊤㊧㊥㊨㊦❏❐◲〼▢▣↶✁↷✍⏍ϟ📝✎✆☱☰☴⚿⛮⚙☲☯☵⛶☩☐☳☷☶💬🗨⟲ღ✈☂🎤🌐🔍"
   unit:
     name: 单位
     type: SINGLE
-    keys: "℃¥$€฿￡㎡m³℉￥£￠₠¹²³⁴⁵ⁿ⁶⁷⁸⁹⁰ˣ⁺⁻⁼⁽⁾½⅓¼⅔¾₁₂₃₄₅ₙ₆₇₈₉₀ₓ₊₋₌₍₎℅"
+    keys: ["℃", "℉", "¥", "$", "€", "£", "¢", "฿", "㎡", "㎥", "km", "cm", "mm", "kg", "g", "mg", "L", "mL", "°", "′", "″", "½", "⅓", "¼", "⅔", "¾", "¹", "²", "³", "⁴", "⁵", "⁶", "⁷", "⁸", "⁹", "⁰", "₁", "₂", "₃", "₄", "₅", "₆", "₇", "₈", "₉", "₀"]
   list:
-    name: 序号
+    name: 列表
     type: SINGLE
     keys: "①②③④⑤⑥⑦⑧⑨⑩⒈⒉⒊⒋⒌⒍⒎⒏⒐⒑⒒⒓⒔⒕⒖⒗⒘⒙⒚⒛⑴⑵⑶⑷⑸⑹⑺⑻⑼⑽⑾⑿⒀⒁⒂⒃⒄⒅⒆⒇㈠㈡㈢㈣㈤㈥㈦㈧㈨㈩➊➋➌➍➎➏➐➑➒➓㊀㊁㊂㊃㊄㊅㊆㊇㊈㊉ⅰⅱⅲⅳⅴⅵⅶⅷⅸⅹⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ"
   pinyin:
     name: 拼音
     type: SINGLE
-    keys: "āáǎàōóēéěèǒòīíǐìūúǖǘǚǜǔùêüńňㄚㄛㄜㄧㄨㄩㄝㄞㄟㄠㄡㄢㄣㄤㄥㄦㄅㄆㄇㄈㄉㄊㄋㄌㄍㄎㄏㄐㄑㄒㄓㄔㄕㄖㄗㄘㄙ"
+    keys: "āáǎàōóǒòēéěèīíǐìūúǔùǖǘǚǜêüńňㄚㄛㄜㄧㄨㄩㄝㄞㄟㄠㄡㄢㄣㄤㄥㄦㄅㄆㄇㄈㄉㄊㄋㄌㄍㄎㄏㄐㄑㄒㄓㄔㄕㄖㄗㄘㄙ"
 # 状态栏工具
 
 tool_bar:
-  button_spacing: 12 #按钮间距（按钮48+间距7=55dp，原图图标中心距140px/921宽≈54.7dp）
+  button_spacing: 6 #按钮间距：中心距约140px（5时中段更偏右，实测6最接近）
   button_font: [iconfont.ttf] #按钮字体，内置质感设计图标样式（ic@+名称或\u+U码）
 
   #🔴左侧固定主按钮：
@@ -702,7 +704,7 @@ tool_bar:
       normal: toolbar_icon_color  #字色（原图工具栏灰106,108,113）
       highlight: toolbar_icon_color      #字高亮
       font_size: 17      #字号
-      padding: 13      #图片内边距，图标内容约15dp（原图40px/921宽≈15.6dp）
+      padding: 14      #四宫格40px
       # size: [53, 55]      #视图控件宽高，非字符宽高，适用于图片形式前景
     action: menu_keyboard      #按钮点击事件
 
@@ -715,9 +717,9 @@ tool_bar:
         type: rectangle #跟随主按钮背景高亮形状
         corner_radius: 10 #跟随主按钮背景圆角
       foreground:
-        style: "icons/chevron.png" #收起下箭头
-        highlight: toolbar_icon_color #跟随主按钮字高亮
-        normal: toolbar_icon_color  #字色（原图工具栏灰106,108,113）
+        style: "icons/chevron.png" #收起下箭头37x18
+        highlight: toolbar_icon_color
+        normal: toolbar_icon_color
         font_size: 17
         padding: 14
       action: Hide
@@ -728,9 +730,9 @@ tool_bar:
         type: rectangle
         corner_radius: 10
       foreground:
-        style: "icons/scissors.png" #剪刀=剪贴板（翻译旁边，她明确要保留）
+        style: "icons/scissors.png" #剪刀43x40椭圆柄
         highlight: toolbar_icon_color
-        normal: toolbar_icon_color  #字色（原图工具栏灰106,108,113）
+        normal: toolbar_icon_color
         font_size: 18
         padding: 12
       action: clipboard_panel
@@ -741,11 +743,11 @@ tool_bar:
         type: rectangle
         corner_radius: 10
       foreground:
-        style: "icons/translate.png" #圆圈译带箭头（中英切换，静态图不随toggle变）
+        style: "icons/translate.png" #圆圈译带箭头+小i
         highlight: toolbar_icon_color
-        normal: toolbar_icon_color  #字色（原图工具栏灰106,108,113）
+        normal: toolbar_icon_color
         font_size: 17
-        padding: 12
+        padding: 14
       action: translate_bar
     - # menu_button
       background:
@@ -753,11 +755,11 @@ tool_bar:
         type: rectangle
         corner_radius: 10
       foreground:
-        style: "icons/keyboard.png" #键盘点阵
+        style: "icons/keyboard.png" #键盘点阵42x30
         highlight: toolbar_icon_color
-        normal: toolbar_icon_color  #字色（原图工具栏灰106,108,113）
+        normal: toolbar_icon_color
         font_size: 17
-        padding: 9
+        padding: 14
       action: keyboard_select
   #🔴表情：
     - # emoji_button
@@ -766,9 +768,9 @@ tool_bar:
         type: rectangle
         corner_radius: 10
       foreground:
-        style: "icons/emoji.png" #表情笑脸
+        style: "icons/emoji.png" #表情笑脸42px
         highlight: toolbar_icon_color
-        normal: toolbar_icon_color  #字色（原图工具栏灰106,108,113）
+        normal: toolbar_icon_color
         font_size: 17
         padding: 13
       action: liquid_keyboard_emoji
@@ -779,36 +781,36 @@ preset_keyboards:
   sym_mi_common:
     name: 符号常用
     __include: conf/sym
-    width: 20.9
-    height: 55 #格高129px
-    keyboard_height: 289 #顶部留白14+5行x55，工具栏在符号页隐藏，总高与主键盘齐平
+    width: 20.5
+    height: 54.1 #格高129px
+    keyboard_height: 284 #网格底y665（原图），底栏上留白，工具栏在符号页隐藏，总高与主键盘齐平
     horizontal_gap: 1 #1dp=2px间隙，细线由KeyView画
     vertical_gap: 1
     round_corner: 0
     keys:
       - { click: '', width: 98, height: 14 } #顶部留白（原图网格上方约32px）
-      - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
-      - { click: '?', __include: styl/sym_mi_cell }
+      - { click: '', width: 16.9 } #左空列：分类/锁/返回由代码侧栏绘制
+      - { click: '？', __include: styl/sym_mi_cell }
       - { click: '(', __include: styl/sym_mi_cell }
       - { click: ')', __include: styl/sym_mi_cell }
       - { click: '，', __include: styl/sym_mi_cell }
-      - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
+      - { click: '', width: 16.9 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: '。', __include: styl/sym_mi_cell }
-      - { click: '!', __include: styl/sym_mi_cell }
+      - { click: '！', __include: styl/sym_mi_cell }
       - { click: '.', __include: styl/sym_mi_cell }
-      - { click: '@', __include: styl/sym_mi_cell }
-      - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
+      - { click: '@', key_text_size: 25, __include: styl/sym_mi_cell }
+      - { click: '', width: 16.9 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: '、', __include: styl/sym_mi_cell }
       - { click: '~', __include: styl/sym_mi_cell }
       - { click: ',', __include: styl/sym_mi_cell }
-      - { click: ':', __include: styl/sym_mi_cell }
-      - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
-      - { click: '-', __include: styl/sym_mi_cell }
+      - { click: '：', __include: styl/sym_mi_cell }
+      - { click: '', width: 16.9 } #左空列：分类/锁/返回由代码侧栏绘制
+      - { click: '-', label: '－', __include: styl/sym_mi_cell }
       - { click: '+', __include: styl/sym_mi_cell }
-      - { click: '_', __include: styl/sym_mi_cell }
-      - { click: '……', key_text_size: 18, __include: styl/sym_mi_cell }
-      - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
-      - { click: ';', __include: styl/sym_mi_cell }
+      - { click: '_', label: '＿', __include: styl/sym_mi_cell }
+      - { click: '……', key_text_size: 18, key_text_offset_y: -6, __include: styl/sym_mi_cell }
+      - { click: '', width: 16.9 } #左空列：分类/锁/返回由代码侧栏绘制
+      - { click: '；', __include: styl/sym_mi_cell }
       - { click: '*', __include: styl/sym_mi_cell }
       - { click: '#', __include: styl/sym_mi_cell }
       - { click: '/', __include: styl/sym_mi_cell }
@@ -816,109 +818,109 @@ preset_keyboards:
   sym_mi_cn:
     name: 符号中文
     __include: conf/sym
-    width: 20.9
-    height: 55 #格高129px
-    keyboard_height: 289 #顶部留白14+5行x55，工具栏在符号页隐藏，总高与主键盘齐平
+    width: 20.5
+    height: 54.1 #格高129px
+    keyboard_height: 284 #网格底y665（原图），底栏上留白，工具栏在符号页隐藏，总高与主键盘齐平
     horizontal_gap: 1 #1dp=2px间隙，细线由KeyView画
     vertical_gap: 1
     round_corner: 0
     keys:
       - { click: '', width: 98, height: 14 } #顶部留白（原图网格上方约32px）
-      - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
+      - { click: '', width: 16.9 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: '，', __include: styl/sym_mi_cell }
       - { click: '。', __include: styl/sym_mi_cell }
       - { click: '？', __include: styl/sym_mi_cell }
       - { click: '！', __include: styl/sym_mi_cell }
-      - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
+      - { click: '', width: 16.9 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: '：', __include: styl/sym_mi_cell }
       - { click: '；', __include: styl/sym_mi_cell }
       - { click: '、', __include: styl/sym_mi_cell }
-      - { click: '……', key_text_size: 18, __include: styl/sym_mi_cell }
-      - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: '——', key_text_size: 18, __include: styl/sym_mi_cell }
-      - { click: '“', __include: styl/sym_mi_cell }
-      - { click: '”', __include: styl/sym_mi_cell }
-      - { click: '‘', __include: styl/sym_mi_cell }
-      - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
-      - { click: '’', __include: styl/sym_mi_cell }
+      - { click: '', width: 16.9 } #左空列：分类/锁/返回由代码侧栏绘制
+      - { click: '“', key_text_size: 22, key_text_offset_y: 6, __include: styl/sym_mi_cell }
+      - { click: '”', key_text_size: 22, key_text_offset_y: 6, __include: styl/sym_mi_cell }
+      - { click: '‘', key_text_size: 22, key_text_offset_y: 6, __include: styl/sym_mi_cell }
+      - { click: '’', key_text_size: 22, key_text_offset_y: 6, __include: styl/sym_mi_cell }
+      - { click: '', width: 16.9 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: '（', __include: styl/sym_mi_cell }
       - { click: '）', __include: styl/sym_mi_cell }
-      - { click: '【', __include: styl/sym_mi_cell }
-      - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
-      - { click: '】', __include: styl/sym_mi_cell }
+      - { click: '【', key_text_size: 17, __include: styl/sym_mi_cell }
+      - { click: '】', key_text_size: 17, __include: styl/sym_mi_cell }
+      - { click: '', width: 16.9 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: '《', __include: styl/sym_mi_cell }
       - { click: '》', __include: styl/sym_mi_cell }
+      - { click: '……', key_text_size: 18, key_text_offset_y: -6, __include: styl/sym_mi_cell }
       - { click: '·', __include: styl/sym_mi_cell }
 
   sym_mi_en:
     name: 符号英文
     __include: conf/sym
-    width: 20.9
-    height: 55 #格高129px
-    keyboard_height: 289 #顶部留白14+5行x55，工具栏在符号页隐藏，总高与主键盘齐平
+    width: 20.5
+    height: 54.1 #格高129px
+    keyboard_height: 284 #网格底y665（原图），底栏上留白，工具栏在符号页隐藏，总高与主键盘齐平
     horizontal_gap: 1 #1dp=2px间隙，细线由KeyView画
     vertical_gap: 1
     round_corner: 0
     keys:
       - { click: '', width: 98, height: 14 } #顶部留白（原图网格上方约32px）
-      - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
+      - { click: '', width: 16.9 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: ',', __include: styl/sym_mi_cell }
       - { click: '.', __include: styl/sym_mi_cell }
       - { click: '?', __include: styl/sym_mi_cell }
       - { click: '!', __include: styl/sym_mi_cell }
-      - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
+      - { click: '', width: 16.9 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: ':', __include: styl/sym_mi_cell }
       - { click: ';', __include: styl/sym_mi_cell }
-      - { click: "'", __include: styl/sym_mi_cell }
-      - { click: '"', __include: styl/sym_mi_cell }
-      - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
+      - { click: "'", key_text_offset_y: 4, __include: styl/sym_mi_cell }
+      - { click: '"', key_text_offset_y: 4, __include: styl/sym_mi_cell }
+      - { click: '', width: 16.9 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: '(', __include: styl/sym_mi_cell }
       - { click: ')', __include: styl/sym_mi_cell }
       - { click: '[', __include: styl/sym_mi_cell }
       - { click: ']', __include: styl/sym_mi_cell }
-      - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
+      - { click: '', width: 16.9 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: '{', __include: styl/sym_mi_cell }
       - { click: '}', __include: styl/sym_mi_cell }
       - { click: '<', __include: styl/sym_mi_cell }
       - { click: '>', __include: styl/sym_mi_cell }
-      - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
+      - { click: '', width: 16.9 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: '/', __include: styl/sym_mi_cell }
-      - { click: '\\', __include: styl/sym_mi_cell }
-      - { click: '@', __include: styl/sym_mi_cell }
+      - { click: '\', __include: styl/sym_mi_cell }
+      - { click: '@', key_text_size: 25, __include: styl/sym_mi_cell }
       - { click: '#', __include: styl/sym_mi_cell }
 
   sym_mi_url:
     name: 符号网址
     __include: conf/sym
-    width: 20.9
-    height: 55 #格高129px
-    keyboard_height: 289 #顶部留白14+5行x55，工具栏在符号页隐藏，总高与主键盘齐平
+    width: 20.5
+    height: 54.1 #格高129px
+    keyboard_height: 284 #网格底y665（原图），底栏上留白，工具栏在符号页隐藏，总高与主键盘齐平
     horizontal_gap: 1 #1dp=2px间隙，细线由KeyView画
     vertical_gap: 1
     round_corner: 0
     keys:
       - { click: '', width: 98, height: 14 } #顶部留白（原图网格上方约32px）
-      - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
+      - { click: '', width: 16.9 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: '.com', key_text_size: 16, __include: styl/sym_mi_cell }
       - { click: '.cn', key_text_size: 16, __include: styl/sym_mi_cell }
       - { click: '.net', key_text_size: 16, __include: styl/sym_mi_cell }
       - { click: '.org', key_text_size: 16, __include: styl/sym_mi_cell }
-      - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
+      - { click: '', width: 16.9 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: 'www.', key_text_size: 16, __include: styl/sym_mi_cell }
       - { click: 'http://', key_text_size: 14, __include: styl/sym_mi_cell }
       - { click: 'https://', key_text_size: 14, __include: styl/sym_mi_cell }
-      - { click: '@', __include: styl/sym_mi_cell }
-      - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
+      - { click: '@', key_text_size: 25, __include: styl/sym_mi_cell }
+      - { click: '', width: 16.9 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: '/', __include: styl/sym_mi_cell }
       - { click: ':', __include: styl/sym_mi_cell }
       - { click: '.', __include: styl/sym_mi_cell }
       - { click: '-', __include: styl/sym_mi_cell }
-      - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
+      - { click: '', width: 16.9 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: '_', __include: styl/sym_mi_cell }
       - { click: '~', __include: styl/sym_mi_cell }
       - { click: '?', __include: styl/sym_mi_cell }
       - { click: '&', __include: styl/sym_mi_cell }
-      - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
+      - { click: '', width: 16.9 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: '=', __include: styl/sym_mi_cell }
       - { click: '#', __include: styl/sym_mi_cell }
       - { click: '%', __include: styl/sym_mi_cell }
@@ -927,35 +929,35 @@ preset_keyboards:
   sym_mi_common2:
     name: 符号常用2
     __include: conf/sym
-    width: 20.9
-    height: 55 #格高129px
-    keyboard_height: 289 #顶部留白14+5行x55，工具栏在符号页隐藏，总高与主键盘齐平
+    width: 20.5
+    height: 54.1 #格高129px
+    keyboard_height: 284 #网格底y665（原图），底栏上留白，工具栏在符号页隐藏，总高与主键盘齐平
     horizontal_gap: 1
     vertical_gap: 1
     round_corner: 0
     keys:
       - { click: '', width: 98, height: 14 } #顶部留白（原图网格上方约32px）
-      - { click: '', width: 16.2 }
+      - { click: '', width: 16.9 }
       - { click: '★', __include: styl/sym_mi_cell }
       - { click: '☆', __include: styl/sym_mi_cell }
       - { click: '●', __include: styl/sym_mi_cell }
       - { click: '○', __include: styl/sym_mi_cell }
-      - { click: '', width: 16.2 }
+      - { click: '', width: 16.9 }
       - { click: '◆', __include: styl/sym_mi_cell }
       - { click: '◇', __include: styl/sym_mi_cell }
       - { click: '■', __include: styl/sym_mi_cell }
       - { click: '□', __include: styl/sym_mi_cell }
-      - { click: '', width: 16.2 }
+      - { click: '', width: 16.9 }
       - { click: '▲', __include: styl/sym_mi_cell }
       - { click: '▼', __include: styl/sym_mi_cell }
       - { click: '♥', __include: styl/sym_mi_cell }
       - { click: '♠', __include: styl/sym_mi_cell }
-      - { click: '', width: 16.2 }
+      - { click: '', width: 16.9 }
       - { click: '♣', __include: styl/sym_mi_cell }
       - { click: '♦', __include: styl/sym_mi_cell }
       - { click: '✓', __include: styl/sym_mi_cell }
       - { click: '✗', __include: styl/sym_mi_cell }
-      - { click: '', width: 16.2 }
+      - { click: '', width: 16.9 }
       - { click: '☀', __include: styl/sym_mi_cell }
       - { click: '☾', __include: styl/sym_mi_cell }
       - { click: '♀', __include: styl/sym_mi_cell }
@@ -964,35 +966,35 @@ preset_keyboards:
   sym_mi_cn2:
     name: 符号中文2
     __include: conf/sym
-    width: 20.9
-    height: 55 #格高129px
-    keyboard_height: 289 #顶部留白14+5行x55，工具栏在符号页隐藏，总高与主键盘齐平
+    width: 20.5
+    height: 54.1 #格高129px
+    keyboard_height: 284 #网格底y665（原图），底栏上留白，工具栏在符号页隐藏，总高与主键盘齐平
     horizontal_gap: 1
     vertical_gap: 1
     round_corner: 0
     keys:
       - { click: '', width: 98, height: 14 } #顶部留白（原图网格上方约32px）
-      - { click: '', width: 16.2 }
+      - { click: '', width: 16.9 }
       - { click: '〔', __include: styl/sym_mi_cell }
       - { click: '〕', __include: styl/sym_mi_cell }
       - { click: '『', __include: styl/sym_mi_cell }
       - { click: '』', __include: styl/sym_mi_cell }
-      - { click: '', width: 16.2 }
+      - { click: '', width: 16.9 }
       - { click: '「', __include: styl/sym_mi_cell }
       - { click: '」', __include: styl/sym_mi_cell }
       - { click: '〈', __include: styl/sym_mi_cell }
       - { click: '〉', __include: styl/sym_mi_cell }
-      - { click: '', width: 16.2 }
+      - { click: '', width: 16.9 }
       - { click: '〖', __include: styl/sym_mi_cell }
       - { click: '〗', __include: styl/sym_mi_cell }
       - { click: '﹁', __include: styl/sym_mi_cell }
       - { click: '﹂', __include: styl/sym_mi_cell }
-      - { click: '', width: 16.2 }
+      - { click: '', width: 16.9 }
       - { click: '﹃', __include: styl/sym_mi_cell }
       - { click: '﹄', __include: styl/sym_mi_cell }
       - { click: '／', __include: styl/sym_mi_cell }
       - { click: '＼', __include: styl/sym_mi_cell }
-      - { click: '', width: 16.2 }
+      - { click: '', width: 16.9 }
       - { click: '｜', __include: styl/sym_mi_cell }
       - { click: '＃', __include: styl/sym_mi_cell }
       - { click: '＆', __include: styl/sym_mi_cell }
@@ -1001,35 +1003,35 @@ preset_keyboards:
   sym_mi_en2:
     name: 符号英文2
     __include: conf/sym
-    width: 20.9
-    height: 55 #格高129px
-    keyboard_height: 289 #顶部留白14+5行x55，工具栏在符号页隐藏，总高与主键盘齐平
+    width: 20.5
+    height: 54.1 #格高129px
+    keyboard_height: 284 #网格底y665（原图），底栏上留白，工具栏在符号页隐藏，总高与主键盘齐平
     horizontal_gap: 1
     vertical_gap: 1
     round_corner: 0
     keys:
       - { click: '', width: 98, height: 14 } #顶部留白（原图网格上方约32px）
-      - { click: '', width: 16.2 }
+      - { click: '', width: 16.9 }
       - { click: '+', __include: styl/sym_mi_cell }
       - { click: '-', __include: styl/sym_mi_cell }
       - { click: '×', __include: styl/sym_mi_cell }
       - { click: '÷', __include: styl/sym_mi_cell }
-      - { click: '', width: 16.2 }
+      - { click: '', width: 16.9 }
       - { click: '=', __include: styl/sym_mi_cell }
       - { click: '≠', __include: styl/sym_mi_cell }
       - { click: '≈', __include: styl/sym_mi_cell }
       - { click: '≤', __include: styl/sym_mi_cell }
-      - { click: '', width: 16.2 }
+      - { click: '', width: 16.9 }
       - { click: '≥', __include: styl/sym_mi_cell }
       - { click: '∞', __include: styl/sym_mi_cell }
       - { click: '√', __include: styl/sym_mi_cell }
       - { click: 'π', __include: styl/sym_mi_cell }
-      - { click: '', width: 16.2 }
+      - { click: '', width: 16.9 }
       - { click: '∑', __include: styl/sym_mi_cell }
       - { click: '∫', __include: styl/sym_mi_cell }
       - { click: '∂', __include: styl/sym_mi_cell }
       - { click: '∆', __include: styl/sym_mi_cell }
-      - { click: '', width: 16.2 }
+      - { click: '', width: 16.9 }
       - { click: '∈', __include: styl/sym_mi_cell }
       - { click: '∩', __include: styl/sym_mi_cell }
       - { click: '∪', __include: styl/sym_mi_cell }
@@ -1038,35 +1040,35 @@ preset_keyboards:
   sym_mi_url2:
     name: 符号网址2
     __include: conf/sym
-    width: 20.9
-    height: 55 #格高129px
-    keyboard_height: 289 #顶部留白14+5行x55，工具栏在符号页隐藏，总高与主键盘齐平
+    width: 20.5
+    height: 54.1 #格高129px
+    keyboard_height: 284 #网格底y665（原图），底栏上留白，工具栏在符号页隐藏，总高与主键盘齐平
     horizontal_gap: 1
     vertical_gap: 1
     round_corner: 0
     keys:
       - { click: '', width: 98, height: 14 } #顶部留白（原图网格上方约32px）
-      - { click: '', width: 16.2 }
+      - { click: '', width: 16.9 }
       - { click: '.gov', __include: styl/sym_mi_cell }
       - { click: '.edu', __include: styl/sym_mi_cell }
       - { click: '.io', __include: styl/sym_mi_cell }
       - { click: '.co', __include: styl/sym_mi_cell }
-      - { click: '', width: 16.2 }
+      - { click: '', width: 16.9 }
       - { click: '.me', __include: styl/sym_mi_cell }
       - { click: '.tv', __include: styl/sym_mi_cell }
       - { click: '.cc', __include: styl/sym_mi_cell }
       - { click: '.top', __include: styl/sym_mi_cell }
-      - { click: '', width: 16.2 }
+      - { click: '', width: 16.9 }
       - { click: '.xyz', __include: styl/sym_mi_cell }
       - { click: '.info', __include: styl/sym_mi_cell }
       - { click: '.site', __include: styl/sym_mi_cell }
       - { click: '.online', __include: styl/sym_mi_cell }
-      - { click: '', width: 16.2 }
+      - { click: '', width: 16.9 }
       - { click: '.shop', __include: styl/sym_mi_cell }
       - { click: '.vip', __include: styl/sym_mi_cell }
       - { click: '.pro', __include: styl/sym_mi_cell }
       - { click: '.mobi', __include: styl/sym_mi_cell }
-      - { click: '', width: 16.2 }
+      - { click: '', width: 16.9 }
       - { click: '.name', __include: styl/sym_mi_cell }
       - { click: '.biz', __include: styl/sym_mi_cell }
       - { click: '.asia', __include: styl/sym_mi_cell }
@@ -3482,8 +3484,8 @@ preset_keyboards:
     name: 26键
     author: 'amzxyz'
     ascii_mode: 0
-    horizontal_gap: 5 #按键水平间距12px反推
-    vertical_gap: 9 #按键行距（原版行间33px，键高112px）
+    horizontal_gap: 3.4 #间隙8px
+    vertical_gap: 10.7 #格高138-键高113=25px
     key_symbol_offset_x: 0
     key_hint_offset_x: 0
     key_hint_offset_y: -0.5
@@ -3552,8 +3554,8 @@ preset_keyboards:
       - { click: 'k', label_symbol: '*', swipe_up: '*', long_click: '*', __include: styl/key}
       - { click: 'l', label_symbol: '?', swipe_up: '?', long_click: '?', __include: styl/key}
       # 第 3 行
-      #- { click: Shift_L, composing: split_word, width: 14.2, key_back_color: off_key_back_color }   
-      - { click: Shift_L, composing: split_word, label_symbol: ' ', long_click: Shift_L, double_click: Shift_Lock, width: 14.2, key_back_color: off_key_back_color }
+      #- { click: Shift_L, composing: split_word, width: 15, key_back_color: off_key_back_color }   
+      - { click: Shift_L, composing: split_word, label_symbol: ' ', long_click: Shift_L, double_click: Shift_Lock, width: 15, key_back_color: off_key_back_color }
       - { click: 'z', label_symbol: '(', swipe_up: '(', long_click: '(', __include: styl/key }
       - { click: 'x', label_symbol: ')', swipe_up: ')', long_click: ')', __include: styl/key }
       - { click: 'c', label_symbol: '-', swipe_up: '-', long_click: '-', __include: styl/key }
@@ -3569,7 +3571,7 @@ preset_keyboards:
           __include: styl/key,
         }
       - { click: 'm', label_symbol: '`', swipe_up: '`', long_click: '`', __include: styl/key }
-      - { click: BS, width: 14.2, key_back_color: off_key_back_color,
+      - { click: BS, width: 15, key_back_color: off_key_back_color,
         }
       # 第 4 行
       - {
@@ -3577,13 +3579,13 @@ preset_keyboards:
           label_symbol: ' ',
           key_text_size: 16,
           composing: Tab,
-          width: 15.4,
+          width: 15.2,
           key_back_color: off_key_back_color,
           __include: styl/off_key,
         }     
       - {
           click: Keyboard_number,
-          width: 11, 
+          width: 11.5,
           key_back_color: off_key_back_color,
           __include: styl/off_key,
           height: 50,
@@ -3591,15 +3593,15 @@ preset_keyboards:
 
       - { click: 'douhao_cn',
           label: '，',
-          popup: ['、', '；', '：', '·'], 
-          width: 9.9, 
+          popup: ['，', '、', '；', '：', '·'],
+          width: 10.1, 
           __include: styl/key, 
           } 
       - {
           click: space,                        
           long_click: VOICE_ASSIST,
           key_symbol_offset_x: 0,
-          width: 26,
+          width: 26.3,
           key_back_color: space_back_color,
           hilited_key_back_color: hilited_space_back_color,
         }        
@@ -3607,21 +3609,21 @@ preset_keyboards:
       - {
           click: 'juhao_cn',
           label: '。',
-          popup: ['？', '！', '…', '～'],
-          width: 9.9,
+          popup: ['。', '？', '！', '……', '～'],
+          width: 10.2,
           __include: styl/key,
         }
 
       - {
           click: Mode_switch, label_symbol: ' ', #states固定显示 中/英
-          width: 11,
+          width: 11.6,
           key_back_color: off_key_back_color,
           __include: styl/off_key,  
         }
       - {
           click: Return,
           label_symbol: ' ',
-          width: 15.4,
+          width: 15.2,
           key_back_color: enter_back_color,
           hilited_key_back_color: hilited_enter_back_color,
           key_text_color: enter_text_color,
@@ -3856,8 +3858,8 @@ preset_keyboards:
     name: 26键
     author: amzxyz
     ascii_mode: 1
-    horizontal_gap: 5
-    vertical_gap: 9
+    horizontal_gap: 3.4
+    vertical_gap: 10.7
     key_symbol_offset_x: 0
     key_hint_offset_x: 0
     key_hint_offset_y: -0.5
@@ -3897,18 +3899,18 @@ preset_keyboards:
       - {__include: styl/key, click: n, label_symbol: ;, swipe_up: ';', long_click: ';'}
       - {__include: styl/key, click: m, label_symbol: '`', swipe_up: '`', long_click: '`'}
       - {click: BS, key_back_color: off_key_back_color, width: 15}
-      - {__include: styl/off_key, click: Keyboard_symbols, composing: Tab, label_symbol: ' ', key_back_color: off_key_back_color, width: 15.4}
+      - {__include: styl/off_key, click: Keyboard_symbols, composing: Tab, label_symbol: ' ', key_back_color: off_key_back_color, width: 15.2}
       - {__include: styl/off_key, click: Keyboard_number, height: 50, key_back_color: off_key_back_color,
-  width: 11}
-      - {__include: styl/key, click: douhao, label: ',', popup: ['@', '、', '；', '：'], width: 9.9}
+  width: 11.5}
+      - {__include: styl/key, click: douhao, label: ',', popup: [',', '@', ';', ':'], width: 10.1}
       - {click: space, hilited_key_back_color: hilited_space_back_color, key_back_color: space_back_color,
-  key_symbol_offset_x: 0, long_click: VOICE_ASSIST, width: 27.5}
-      - {__include: styl/key, click: juhao, label: '.', popup: ['.com', '.cn', '.net', '.org', '@'], width: 9.9}
-      - {__include: styl/off_key, label_symbol: ' ', click: Mode_switch, key_back_color: off_key_back_color, width: 11}
+  key_symbol_offset_x: 0, long_click: VOICE_ASSIST, width: 26.3}
+      - {__include: styl/key, click: juhao, label: '.', popup: ['.', '.com', '.cn', '.net', '.org', '@'], width: 10.2}
+      - {__include: styl/off_key, label_symbol: ' ', click: Mode_switch, key_back_color: off_key_back_color, width: 11.6}
       - {click: Return, label_symbol: ' ', hilited_key_back_color: hilited_enter_back_color, hilited_key_symbol_color: enter_symbol_color,
   hilited_key_text_color: enter_text_color, key_back_color: enter_back_color, key_symbol_color: enter_symbol_color,
   key_symbol_offset_x: 0, key_text_color: enter_text_color,
-  width: 15.4}
+  width: 15.2}
       - {click: '', height: 2, width: 98}
 
   letter_14jian: # 显式展开（原 __patch 列表源码 DSL 不支持，会触发回退）
@@ -3959,10 +3961,10 @@ preset_keyboards:
       - {__include: styl/off_key, click: 14Keyboard_symbolsen, composing: Tab, label_symbol: ' ', key_back_color: off_key_back_color, width: 15.4}
       - {__include: styl/off_key, click: 14Keyboard_numberen, height: 50, key_back_color: off_key_back_color,
   width: 11}
-      - {__include: styl/key, click: douhao, label: ',', popup: ['@', '、', '；', '：'], width: 9.9}
+      - {__include: styl/key, click: douhao, label: ',', popup: [',', '@', ';', ':'], width: 10.1}
       - {click: space, hilited_key_back_color: hilited_space_back_color, key_back_color: space_back_color,
   key_symbol_offset_x: 0, long_click: VOICE_ASSIST, width: 27.5}
-      - {__include: styl/key, click: juhao, label: '.', popup: ['.com', '.cn', '.net', '.org', '@'], width: 9.9}
+      - {__include: styl/key, click: juhao, label: '.', popup: ['.', '.com', '.cn', '.net', '.org', '@'], width: 10.2}
       - {__include: styl/off_key, label_symbol: ' ', click: Keyboard_14jian, key_back_color: off_key_back_color, width: 11}
       - {click: Return, label_symbol: ' ', hilited_key_back_color: hilited_enter_back_color, hilited_key_symbol_color: enter_symbol_color,
   hilited_key_text_color: enter_text_color, key_back_color: enter_back_color, key_symbol_color: enter_symbol_color,
@@ -4015,13 +4017,13 @@ preset_keyboards:
       - {__include: styl/key, click: n, label_symbol: ;, long_click: ';'}
       - {__include: styl/key, click: m, label_symbol: '`'}
       - {click: BS, key_back_color: off_key_back_color, width: 15}
-      - {__include: styl/off_key, click: Keyboard_symbols, composing: Tab, label_symbol: ' ', key_back_color: off_key_back_color, width: 15.4}
+      - {__include: styl/off_key, click: Keyboard_symbols, composing: Tab, label_symbol: ' ', key_back_color: off_key_back_color, width: 15.2}
       - {__include: styl/off_key, click: Keyboard_number, height: 50, key_back_color: off_key_back_color,
-  width: 11}
-      - {__include: styl/key, click: douhao, label: ',', popup: ['@', '、', '；', '：'], width: 9.9}
+  width: 11.5}
+      - {__include: styl/key, click: douhao, label: ',', popup: [',', '@', ';', ':'], width: 10.1}
       - {click: space, hilited_key_back_color: hilited_space_back_color, key_back_color: space_back_color,
   key_symbol_offset_x: 0, long_click: VOICE_ASSIST, width: 27.5}
-      - {__include: styl/key, click: juhao, label: '.', popup: ['.com', '.cn', '.net', '.org', '@'], width: 9.9}
+      - {__include: styl/key, click: juhao, label: '.', popup: ['.', '.com', '.cn', '.net', '.org', '@'], width: 10.2}
       - {__include: styl/off_key, label_symbol: ' ', click: Keyboard_9jian, key_back_color: off_key_back_color, width: 11}
       - {click: Return, label_symbol: ' ', hilited_key_back_color: hilited_enter_back_color, hilited_key_symbol_color: enter_symbol_color,
   hilited_key_text_color: enter_text_color, key_back_color: enter_back_color, key_symbol_color: enter_symbol_color,
@@ -4077,10 +4079,10 @@ preset_keyboards:
       - {__include: styl/off_key, click: 18Keyboard_symbolsen, composing: Tab, label_symbol: ' ', key_back_color: off_key_back_color, width: 15.4}
       - {__include: styl/off_key, click: 18Keyboard_numberen, height: 50, key_back_color: off_key_back_color,
   width: 11}
-      - {__include: styl/key, click: douhao, label: ',', popup: ['@', '、', '；', '：'], width: 9.9}
+      - {__include: styl/key, click: douhao, label: ',', popup: [',', '@', ';', ':'], width: 10.1}
       - {click: space, hilited_key_back_color: hilited_space_back_color, key_back_color: space_back_color,
   key_symbol_offset_x: 0, long_click: VOICE_ASSIST, width: 27.5}
-      - {__include: styl/key, click: juhao, label: '.', popup: ['.com', '.cn', '.net', '.org', '@'], width: 9.9}
+      - {__include: styl/key, click: juhao, label: '.', popup: ['.', '.com', '.cn', '.net', '.org', '@'], width: 10.2}
       - {__include: styl/off_key, label_symbol: ' ', click: Keyboard_18jian, key_back_color: off_key_back_color, width: 11}
       - {click: Return, label_symbol: ' ', hilited_key_back_color: hilited_enter_back_color, hilited_key_symbol_color: enter_symbol_color,
   hilited_key_text_color: enter_text_color, key_back_color: enter_back_color, key_symbol_color: enter_symbol_color,
@@ -4091,33 +4093,34 @@ preset_keyboards:
   number:
     name: 数字
     ascii_mode: 0
-    width: 22.6
-    height: 51
-    horizontal_gap: 6
-    vertical_gap: 7
-    round_corner: 8
+    keyboard_height: 233 #行中心196/332/467/603（原图5023）
+    width: 22.35
+    height: 50.8 #键高122px（原图5023键高120）
+    horizontal_gap: 3.4 #间隙8px
+    vertical_gap: 5.6 #行间15px（原图5023）
+    round_corner: 6.4
     keys:
       # 照她数字键盘截图量：左列125px灰、数字171px白、右列125px灰，键高119px、行距17px、列距15px
-      - { click: '', width: 16.8 } #左空列：./+-整条由代码侧栏绘制
-      - { click: 1, width: 22.6, key_text_size: 26 }
-      - { click: 2, width: 22.6, key_text_size: 26 }
-      - { click: 3, width: 22.6, key_text_size: 26 }
-      - { click: BS, width: 15.4, key_back_color: off_key_back_color, __include: styl/off_key }
-      - { click: '', width: 16.8 }
-      - { click: 4, width: 22.6, key_text_size: 26 }
-      - { click: 5, width: 22.6, key_text_size: 26 }
-      - { click: 6, width: 22.6, key_text_size: 26 }
-      - { click: '*', width: 15.4, key_back_color: off_key_back_color, key_text_size: 18, key_text_offset_y: -4, __include: styl/off_key } #原图*小且靠上
-      - { click: '', width: 16.8 }
-      - { click: 7, width: 22.6, key_text_size: 26 }
-      - { click: 8, width: 22.6, key_text_size: 26 }
-      - { click: 9, width: 22.6, key_text_size: 26 }
-      - { click: '#', width: 15.4, key_back_color: off_key_back_color, key_text_size: 20, __include: styl/off_key }
-      - { click: Keyboard_symbols, label: 符, width: 16.8, key_back_color: off_key_back_color, key_text_size: 20, __include: styl/off_key }
-      - { click: kb_return_num, label: 返回, width: 22.6, key_back_color: off_key_back_color, key_text_size: 20, __include: styl/off_key }
-      - { click: 0, width: 22.6, key_text_size: 26 }
-      - { click: space2, label: '⎵', width: 22.6, key_back_color: off_key_back_color, key_text_size: 24, __include: styl/off_key }
-      - { click: Return, width: 15.4, key_back_color: off_key_back_color, __include: styl/off_key }
+      - { click: '', width: 16.4 } #左空列：./+-整条由代码侧栏绘制
+      - { click: 1, width: 22.35, key_text_size: 25 }
+      - { click: 2, width: 22.35, key_text_size: 25 }
+      - { click: 3, width: 22.35, key_text_size: 25 }
+      - { click: BS, width: 16.4, key_back_color: off_key_back_color, __include: styl/off_key }
+      - { click: '', width: 16.4 }
+      - { click: 4, width: 22.35, key_text_size: 25 }
+      - { click: 5, width: 22.35, key_text_size: 25 }
+      - { click: 6, width: 22.35, key_text_size: 25 }
+      - { click: '*', width: 16.4, key_back_color: off_key_back_color, key_text_size: 22, key_text_offset_y: 3, __include: styl/off_key } #*与#同档字号并垂直居中（字形本身靠上，下移补偿）
+      - { click: '', width: 16.4 }
+      - { click: 7, width: 22.35, key_text_size: 25 }
+      - { click: 8, width: 22.35, key_text_size: 25 }
+      - { click: 9, width: 22.35, key_text_size: 25 }
+      - { click: '#', width: 16.4, key_back_color: off_key_back_color, key_text_size: 20, __include: styl/off_key }
+      - { click: Keyboard_symbols, label: 符, width: 16.4, key_back_color: off_key_back_color, key_text_size: 20, __include: styl/off_key }
+      - { click: kb_return_num, label: 返回, width: 22.35, key_back_color: off_key_back_color, key_text_size: 18, __include: styl/off_key }
+      - { click: 0, width: 22.35, key_text_size: 25 }
+      - { click: space2, label: 'img@icons/spacebar.png', width: 22.35, key_back_color: off_key_back_color, __include: styl/off_key }
+      - { click: Return, width: 16.4, key_back_color: off_key_back_color, __include: styl/off_key }
 
   14number: # 显式展开（原 __patch 列表源码 DSL 不支持，会触发回退）
     name: 数字
@@ -4616,8 +4619,8 @@ preset_keys:
 #liquidkeyboard剪切板相关
   liquid_keyboard_switch: { label: 更多, send: FUNCTION, command: liquid_keyboard, option: "最近" } #原option更多无对应标签页、点了没反应，改落最近
   liquid_space: {label: 空格, send: space}
-  liquid_back: {label: 退格, repeatable: true, send: BackSpace}
-  liquid_return: {label: 回车, send: Return}
+  liquid_back: {label: 退格, repeatable: true, send: BackSpace} #底栏统一文字键
+  liquid_return: {label: 回车, send: Return} #底栏统一文字键
   liquid_keyboard_exit: {label: 返回, send: FUNCTION, command: liquid_keyboard, option: "-1"}  #退出liquidkeyboard
   liquid_keyboard_emoji: { label: 🙂, send: FUNCTION, command: liquid_keyboard, option: 表情 } #option须与标签页name一致（源码按label匹配）
   liquid_keyboard_clipboard: { label: 剪贴, send: FUNCTION, command: liquid_keyboard, option: "剪贴" }

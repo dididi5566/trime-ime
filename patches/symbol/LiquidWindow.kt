@@ -9,6 +9,7 @@ import android.view.View
 import androidx.core.content.ContextCompat
 import com.google.android.flexbox.FlexDirection
 import com.google.android.flexbox.FlexWrap
+import com.google.android.flexbox.JustifyContent
 import com.google.android.flexbox.FlexboxLayoutManager
 import com.osfans.trime.daemon.RimeSession
 import com.osfans.trime.daemon.launchOnReady
@@ -66,6 +67,7 @@ class LiquidWindow(di: DI) :
         FlexboxLayoutManager(context).apply {
             flexDirection = FlexDirection.ROW
             flexWrap = FlexWrap.WRAP
+            justifyContent = JustifyContent.SPACE_BETWEEN // 网格居中占满，右侧不空
         }
     }
 
@@ -101,6 +103,11 @@ class LiquidWindow(di: DI) :
     fun setDataByIndex(i: Int) {
         val tag = scope.theme.liquidKeyboard.getTagList()[i]
         currentDataType = tag.type
+        adapter.fixedWidthCells = tag.type == LiquidKeyboard.DataType.HISTORY
+        // 最近页定宽格靠左排，不被两端对齐拉散
+        mainLayoutManager.justifyContent =
+            if (tag.type == LiquidKeyboard.DataType.HISTORY) JustifyContent.FLEX_START
+            else JustifyContent.SPACE_BETWEEN
         liquidLayout.tabsUi.activateTab(i)
         when (tag.type) {
             LiquidKeyboard.DataType.HISTORY -> {
@@ -120,8 +127,8 @@ class LiquidWindow(di: DI) :
         // 直接不显示，能显示的手机上照常出现，不删数据。
         val paint = android.graphics.Paint()
         val filtered = data.filter { item ->
-            val cp = item.text.codePointAt(0)
-            cp < 0x1F000 || paint.hasGlyph(item.text)
+            // 单字无字形（豆腐）不显示；多字颜文字/网址保留
+            item.text.codePointCount(0, item.text.length) > 1 || paint.hasGlyph(item.text)
         }
         adapter.submitList(filtered)
     }

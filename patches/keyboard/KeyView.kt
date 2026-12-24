@@ -391,7 +391,20 @@ class KeyView(
             val fontMetrics = textPaint.fontMetrics
             val adjustmentY = -(fontMetrics.ascent + fontMetrics.descent) / 2f
 
-            canvas.drawText(label, centerX + sp(key.keyTextOffsetX), centerY + adjustmentY + sp(key.keyTextOffsetY), textPaint)
+            // 字母字形中心下移约3.5px（原图）；数字基线上移4px
+            val letterDrop = when {
+                label.length == 1 && label[0].isLetter() -> dp(1.5f)
+                label.length == 1 && label[0].isDigit() -> -dp(1.7f)
+                else -> 0f
+            }
+            // 全角逗号/句号字形天生靠左下，墨迹居中；句号缩小
+            var punctX = 0f; var punctY = 0f
+            if (label == "，" || label == ",") { punctX = dp(5.5f); punctY = -dp(4.2f) }
+            if (label == "。" || label == ".") {
+                punctX = dp(6.4f); punctY = -dp(3.4f)
+                if (label == "。") textPaint.textSize = textSize * 0.72f
+            }
+            canvas.drawText(label, centerX + sp(key.keyTextOffsetX) + punctX, centerY + adjustmentY + sp(key.keyTextOffsetY) + letterDrop + punctY, textPaint)
         }
     }
 
@@ -405,32 +418,40 @@ class KeyView(
     private fun drawVectorIcon(canvas: Canvas, path: String, color: Int): Boolean {
         val name = path.substringAfterLast('/').removeSuffix(".png")
         if (name in setOf("zhongying", "zhong", "ying")) {
-            // 中/英切换键：代码画字，深色下不发黑（原 PNG 是黑字）
+            // 中/英顺序固定，只换黑灰：中文态中黑英灰，英文态英黑中灰。
+            // 副字小一号并上移（上标感），斜杠灰。
             val cx = width / 2f
             val cy = height / 2f
+            val english = name == "ying"
+            val grey = runCatching {
+                val bg = com.osfans.trime.data.theme.ColorManager.currentScope()?.colors?.backColor ?: 0
+                if (android.graphics.Color.red(bg) > 200) 0xFF8E929A.toInt() else 0xFFB9BCC4.toInt()
+            }.getOrNull() ?: key.getSymbolColor() // 副字加深，不太淡
             textPaint.typeface = theme.fonts.key
-            textPaint.color = color
             textPaint.textAlign = Paint.Align.LEFT
-            // 按实测字宽整体居中，保证不溢出键面
-            val main = if (name == "ying") "英" else "中"
-            val sub = if (name == "ying") "/中" else "/英"
+            // 主字16sp，副字约六成10sp、与主字同基线靠下，斜杠小号不压字
             textPaint.textSize = sp(16f)
-            val mainW = textPaint.measureText(main)
             var fm = textPaint.fontMetrics
             val mainY = cy - (fm.ascent + fm.descent) / 2f
-            textPaint.textSize = sp(11f)
-            val subW = textPaint.measureText(sub)
-            fm = textPaint.fontMetrics
-            val startX = cx - (mainW + subW) / 2f
-            textPaint.color = color
-            textPaint.textSize = sp(16f)
-            canvas.drawText(main, startX, mainY, textPaint)
-            // 副字用键面小符号灰（原图/英浅灰），功能键符号色是深色不能用
-            textPaint.color = runCatching {
-                com.osfans.trime.data.theme.ColorManager.currentScope()?.colors?.keySymbolColor
-            }.getOrNull() ?: key.getSymbolColor()
-            textPaint.textSize = sp(11f)
-            canvas.drawText(sub, startX + mainW, cy - (fm.ascent + fm.descent) / 2f + dp(3f), textPaint)
+            val zhongW = textPaint.measureText("中")
+            val yingW = textPaint.measureText("英")
+            textPaint.textSize = sp(12f)
+            val zhongSubW = textPaint.measureText("中")
+            val yingSubW = textPaint.measureText("英")
+            val slashW = textPaint.measureText("/") + dp(1f)
+            val totalW = (if (english) zhongSubW else zhongW) + slashW +
+                (if (english) yingW else yingSubW)
+            var x = cx - totalW / 2f + dp(5f) // 中/英簇x678-743（原图），不贴键外
+            textPaint.textSize = sp(if (english) 12f else 16f)
+            textPaint.color = if (english) grey else color
+            canvas.drawText("中", x, mainY, textPaint)
+            x += if (english) zhongSubW else zhongW
+            textPaint.textSize = sp(12f)
+            textPaint.color = grey
+            canvas.drawText("/", x + dp(0.5f), mainY, textPaint); x += slashW
+            textPaint.textSize = sp(if (english) 16f else 12f)
+            textPaint.color = if (english) color else grey
+            canvas.drawText("英", x, mainY, textPaint)
             textPaint.textAlign = Paint.Align.CENTER
             return true
         }
@@ -439,40 +460,45 @@ class KeyView(
         val cy = (height - paddingTop - paddingBottom) / 2f + paddingTop
         // 字形尺寸照原 PNG 在截图里的大小（dp）：shift 约 23 宽，退格 27， 回车 25，麦克风 24
         val sizeDp = when (name) {
-            "backspace" -> 27f
-            "enter" -> 25f
-            "mic" -> 24f
+            "backspace" -> 26f
+            "enter" -> 25f // 回车高25px、竖杆缩短（原图）
+            "mic" -> 21f // 麦克风小一号
             "spacebar" -> 32f // 数字键盘空格括号宽约74px
-            else -> 23f
+            else -> 22.5f // shift宽42px（原图）
         }
         val scale = dp(sizeDp) / 24f
         canvas.save()
-        canvas.translate(cx - 12f * scale, cy - 12f * scale)
+        val iconShiftX = when (name) { "shift" -> dp(-2.3f); "backspace" -> dp(4f); else -> 0f } // Shift x78-118（原图）
+        canvas.translate(cx + iconShiftX - 12f * scale, cy - 12f * scale)
         canvas.scale(scale, scale)
         vectorPaint.color = color
         vectorPaint.strokeWidth = 1.55f
         when (name) {
             "shift" -> {
                 val p = Path()
-                p.moveTo(12f, 3.5f); p.lineTo(20f, 11.5f); p.lineTo(15.5f, 11.5f)
-                p.lineTo(15.5f, 20.5f); p.lineTo(8.5f, 20.5f); p.lineTo(8.5f, 11.5f)
-                p.lineTo(4f, 11.5f); p.close()
+                p.moveTo(12f, 4.6f); p.lineTo(20.6f, 12.2f); p.lineTo(15.8f, 12.2f)
+                p.lineTo(15.8f, 19.4f); p.lineTo(8.2f, 19.4f); p.lineTo(8.2f, 12.2f)
+                p.lineTo(3.4f, 12.2f); p.close()
                 canvas.drawPath(p, vectorPaint)
             }
             "backspace" -> {
                 val p = Path()
-                p.moveTo(8.5f, 5f); p.lineTo(20.5f, 5f); p.lineTo(20.5f, 19f)
-                p.lineTo(8.5f, 19f); p.lineTo(3f, 12f); p.close()
+                p.moveTo(8.5f, 6f); p.lineTo(19.5f, 6f)
+                p.quadTo(21f, 6f, 21f, 7.5f); p.lineTo(21f, 16.5f)
+                p.quadTo(21f, 18f, 19.5f, 18f); p.lineTo(8.5f, 18f)
+                p.quadTo(7f, 18f, 5.8f, 16.8f); p.lineTo(3.2f, 13.2f)
+                p.quadTo(2.4f, 12f, 3.2f, 10.8f); p.lineTo(5.8f, 7.2f)
+                p.quadTo(7f, 6f, 8.5f, 6f); p.close()
                 canvas.drawPath(p, vectorPaint)
-                canvas.drawLine(11.5f, 9.5f, 16.5f, 14.5f, vectorPaint)
-                canvas.drawLine(16.5f, 9.5f, 11.5f, 14.5f, vectorPaint)
+                canvas.drawLine(11.5f, 9.8f, 16.5f, 14.2f, vectorPaint)
+                canvas.drawLine(16.5f, 9.8f, 11.5f, 14.2f, vectorPaint)
             }
             "enter" -> {
                 val p = Path()
-                p.moveTo(20f, 6f); p.lineTo(20f, 14.5f); p.lineTo(6f, 14.5f)
+                p.moveTo(21.5f, 7.6f); p.quadTo(21.5f, 15f, 17.8f, 15f); p.lineTo(4f, 15f) // 右端上弯
                 canvas.drawPath(p, vectorPaint)
                 val head = Path()
-                head.moveTo(10.5f, 10f); head.lineTo(5.5f, 14.5f); head.lineTo(10.5f, 19f)
+                head.moveTo(8.5f, 10.8f); head.lineTo(3.8f, 15f); head.lineTo(8.5f, 19.2f)
                 canvas.drawPath(head, vectorPaint)
             }
             "spacebar" -> {
@@ -486,17 +512,17 @@ class KeyView(
             }
             "mic" -> {
                 // 麦克风本体小一号、浅灰；下方是空格括号底线（黑、两端上翘），照原图
-                vectorPaint.color = key.getSymbolColor()
-                vectorPaint.strokeWidth = 1.5f
-                canvas.drawRoundRect(RectF(9.8f, 2.5f, 14.2f, 11f), 2.2f, 2.2f, vectorPaint)
-                canvas.drawArc(RectF(7.4f, 6f, 16.6f, 15f), 0f, 180f, false, vectorPaint)
-                canvas.drawLine(12f, 15f, 12f, 17f, vectorPaint)
+                vectorPaint.color = 0xFFB9BCC4.toInt() // 浅灰小麦克风
+                vectorPaint.strokeWidth = 1.2f
+                canvas.drawRoundRect(RectF(10.1f, 1.8f, 13.9f, 9.2f), 1.9f, 1.9f, vectorPaint)
+                canvas.drawArc(RectF(8f, 4.8f, 16f, 12.8f), 0f, 180f, false, vectorPaint)
+                canvas.drawLine(12f, 12.8f, 12f, 14.6f, vectorPaint)
                 vectorPaint.color = color
-                vectorPaint.strokeWidth = 1.5f
+                vectorPaint.strokeWidth = 1.25f
                 val p = Path()
-                p.moveTo(2f, 18.5f); p.lineTo(2f, 21f)
-                p.quadTo(2f, 22.2f, 3.2f, 22.2f); p.lineTo(20.8f, 22.2f)
-                p.quadTo(22f, 22.2f, 22f, 21f); p.lineTo(22f, 18.5f)
+                // 底托总宽约69px、细线圆角，原图托底在键面下三分之一
+                p.moveTo(-2f, 18.6f); p.lineTo(-2f, 20.2f)
+                p.quadTo(12f, 22.2f, 26f, 20.2f); p.lineTo(26f, 18.6f) // 平线小弯，不再U形
                 canvas.drawPath(p, vectorPaint)
             }
         }
@@ -508,13 +534,13 @@ class KeyView(
     private fun drawLockIcon(canvas: Canvas, color: Int, locked: Boolean) {
         val cx = (width - paddingLeft - paddingRight) / 2f + paddingLeft
         val cy = (height - paddingTop - paddingBottom) / 2f + paddingTop
-        val scale = dp(24f) / 24f
+        val scale = dp(28f) / 24f // 锁图标加宽
         canvas.save()
         canvas.translate(cx - 12f * scale, cy - 12f * scale)
         canvas.scale(scale, scale)
         vectorPaint.color = color
         vectorPaint.strokeWidth = 1.9f
-        canvas.drawRoundRect(RectF(5.5f, 11f, 18.5f, 20.5f), 2.5f, 2.5f, vectorPaint)
+        canvas.drawRoundRect(RectF(4.2f, 11f, 19.8f, 20.5f), 2.5f, 2.5f, vectorPaint)
         val shackle = Path()
         if (locked) {
             shackle.addArc(RectF(8f, 4f, 16f, 13f), 180f, 180f)

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 照小米版原图：两个错开的圆角方框，前框里两条横线 -->
+<!-- 底栏右（原图4969）：后层左上露出顶边+左边，前层右下、内两条横线，总57x56px -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
@@ -7,22 +7,22 @@
     android:viewportHeight="24">
     <path
         android:fillColor="@android:color/transparent"
-        android:pathData="M6,3.5h10a2.5,2.5 0,0 1,2.5 2.5v1.5"
-        android:strokeWidth="1.8"
+        android:pathData="M3.5,1h11a2.5,2.5 0,0 1,2.5 2.5V7"
+        android:strokeWidth="2.1"
         android:strokeColor="#ffffff"
         android:strokeLineCap="round" />
     <path
         android:fillColor="@android:color/transparent"
-        android:pathData="M3.5,6v10a2.5,2.5 0,0 0,2.5 2.5h1"
-        android:strokeWidth="1.8"
+        android:pathData="M1,3.5v11a2.5,2.5 0,0 0,2.5 2.5H7"
+        android:strokeWidth="2.1"
         android:strokeColor="#ffffff"
         android:strokeLineCap="round" />
     <path
         android:fillColor="@android:color/transparent"
-        android:pathData="M9.5,7.5h8a2.5,2.5 0,0 1,2.5 2.5v8a2.5,2.5 0,0 1,-2.5 2.5L9.5,20.5a2.5,2.5 0,0 1,-2.5 -2.5L7,10a2.5,2.5 0,0 1,2.5 -2.5z"
-        android:strokeWidth="1.8"
+        android:pathData="M9.5,7h11a2.5,2.5 0,0 1,2.5 2.5v11a2.5,2.5 0,0 1,-2.5 2.5h-11A2.5,2.5 0,0 1,7 20.5v-11A2.5,2.5 0,0 1,9.5 7z"
+        android:strokeWidth="2.1"
         android:strokeColor="#ffffff" />
     <path
         android:fillColor="#ffffff"
-        android:pathData="M10.5,12h6v1.7L10.5,13.7zM10.5,15.8h6v1.7L10.5,17.5z" />
+        android:pathData="M10.8,12.4h8.4v1.3h-8.4zM10.8,16.2h8.4v1.3h-8.4z" />
 </vector>

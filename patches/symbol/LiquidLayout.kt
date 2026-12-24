@@ -61,7 +61,7 @@ class LiquidLayout(
                         val presetKey = theme.presetKeys[presetKeyName]
                         val ui = LiquidItemUi(context, scope)
                         ui.asKey = true
-                        ui.mainText.textSize = 16f
+                        ui.mainText.textSize = if (presetKey?.label in setOf("⌫", "↵")) 22f else 17f // 底栏文字键与图标键同档
                         ui.root.setPadding(dp(3), dp(4), dp(3), dp(4))
                         fixedKeyItems += ui
                         ui.mainText.text = presetKey?.label ?: ""
@@ -159,7 +159,7 @@ class LiquidLayout(
                 )
                 add(
                     fixedKeyBar,
-                    lParams(matchParent, dp(46)) {
+                    lParams(matchParent, dp(52)) {
                         centerHorizontally()
                         topOfParent()
                         bottomToTopOf(root)
@@ -180,7 +180,7 @@ class LiquidLayout(
                 )
                 add(
                     fixedKeyBar,
-                    lParams(matchParent, dp(46)) {
+                    lParams(matchParent, dp(52)) {
                         centerHorizontally()
                         topToBottomOf(root)
                         bottomOfParent()

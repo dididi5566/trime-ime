@@ -159,7 +159,7 @@ class KeyboardWindow(di: DI) :
             size.x
         }
 
-        val width = safeWidth - 2 * context.dp(padding)
+        val width = safeWidth - 2 * kotlin.math.round(context.dp(padding)).toInt()
         allowedWidth = width
         return width
     }
@@ -224,20 +224,19 @@ class KeyboardWindow(di: DI) :
         symbolSideBar?.let { keyboardView.removeView(it) }
         symbolSideBar = null
         if (target == "number") {
-            val width = (computeAllowedWidth() * 0.168f).toInt()
             val bar = createNumberSideBar(context) { service.commitText(it) }
             keyboardView.addView(
                 bar,
                 FrameLayout.LayoutParams(
-                    width,
+                    kotlin.math.round(context.dp(55.4f)).toInt(), // 左列130px，左缘44px
                     (currentKeyboard?.keyboardHeight ?: 0) * 3 / 4,
-                ),
+                ).apply { leftMargin = kotlin.math.round(context.dp(1.7f)).toInt() },
             )
             symbolSideBar = bar
             return
         }
         if (!target.startsWith("sym_mi_")) return
-        val width = (computeAllowedWidth() * 0.15f).toInt()
+        val width = kotlin.math.round(context.dp(55.4f)).toInt() // 左栏130px
         val bar = createSymbolSideBar(
             context,
             target,
@@ -251,7 +250,7 @@ class KeyboardWindow(di: DI) :
             FrameLayout.LayoutParams(
                 width,
                 (currentKeyboard?.keyboardHeight ?: 0) - topMargin,
-            ).apply { this.topMargin = topMargin },
+            ).apply { this.topMargin = topMargin; leftMargin = kotlin.math.round(context.dp(1.7f)).toInt() },
         )
         symbolSideBar = bar
     }
@@ -415,11 +414,11 @@ class KeyboardWindow(di: DI) :
     }
 
     override fun onKeyAppearanceUpdate(composing: Boolean, menu: Boolean, paging: Boolean) {
-        if (!rime.run { statusCached }.isAsciiMode) {
-            activeKeyboard?.appearanceStateKeys?.forEach { key ->
-                currentKeyboardView?.invalidateKeyByIndex(key.index)
-            }
+        // 英文态也要刷：中/英键的黑灰随 ascii_mode 变，只刷中文态会停在中黑英灰。
+        activeKeyboard?.appearanceStateKeys?.forEach { key ->
+            currentKeyboardView?.invalidateKeyByIndex(key.index)
         }
+        currentKeyboardView?.invalidateAllKeys()
     }
 
     override fun onSelectionUpdate(

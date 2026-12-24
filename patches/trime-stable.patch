@@ -1,5 +1,5 @@
 diff --git a/app/build.gradle.kts b/app/build.gradle.kts
-index 76d686e..daca42b 100644
+index 76d686e..54200f4 100644
 --- a/app/build.gradle.kts
 +++ b/app/build.gradle.kts
 @@ -25,10 +25,11 @@ android {
@@ -7,11 +7,11 @@ index 76d686e..daca42b 100644
          minSdk = 21
          targetSdk = 37
 -        versionCode = 20261101
-+        versionCode = 20270115
++        versionCode = 20270123
          versionName = "3.3.13"
  
          multiDexEnabled = true
-+        buildConfigField("int", "RELEASE_NUMBER", "24")
++        buildConfigField("int", "RELEASE_NUMBER", "32")
          buildConfigField("String", "BUILDER", "\"${project.builder}\"")
          buildConfigField("long", "BUILD_TIMESTAMP", project.buildTimestamp)
          buildConfigField("String", "BUILD_COMMIT_HASH", "\"${project.buildCommitHash}\"")
@@ -1581,30 +1581,123 @@ index 0000000..ea7aa51
 +    var systemLib: String = "",
 +)
 diff --git a/app/src/main/java/com/osfans/trime/data/db/ClipboardHelper.kt b/app/src/main/java/com/osfans/trime/data/db/ClipboardHelper.kt
-index 0c0bfa8..33346f4 100644
+index 0c0bfa8..af229ad 100644
 --- a/app/src/main/java/com/osfans/trime/data/db/ClipboardHelper.kt
 +++ b/app/src/main/java/com/osfans/trime/data/db/ClipboardHelper.kt
-@@ -98,7 +98,8 @@ object ClipboardHelper :
+@@ -30,6 +30,7 @@ object ClipboardHelper :
+     CoroutineScope by CoroutineScope(SupervisorJob() + Dispatchers.Default) {
+     private lateinit var clbDb: Database
+     private lateinit var clbDao: DatabaseDao
++    private lateinit var appContext: Context
+ 
+     fun interface OnClipboardUpdateListener {
+         fun onUpdate(bean: DatabaseBean)
+@@ -98,7 +99,8 @@ object ClipboardHelper :
      }
  
      fun init(context: Context) {
 -        clipboardManager.addPrimaryClipChangedListener(this)
-+        // 常用语模式：停止剪贴板收集，不注册系统剪贴板监听。
-+        // 已存数据保留可读，但不再新增。
++        appContext = context.applicationContext
++        // 剪贴板收集恢复（工具栏剪刀进剪贴板）；隐私输入开时由开关关掉。
          clbDb =
              Room
                  .databaseBuilder(context, Database::class.java, "clipboard.db")
-@@ -158,6 +159,8 @@ object ClipboardHelper :
-      * - [outputRules] 输出规则。如果剪贴板内容与规则匹配，则不通知剪贴板管理器。
+@@ -118,6 +120,10 @@ object ClipboardHelper :
+ 
+     fun allBeans() = clbDao.allBeans()
+ 
++    suspend fun count(): Int = clbDao.itemCount()
++
++    suspend fun insert(bean: DatabaseBean): Long = clbDao.insert(bean)
++
+     suspend fun pin(id: Int) = clbDao.updatePinned(id, true)
+ 
+     suspend fun unpin(id: Int) = clbDao.updatePinned(id, false)
+@@ -134,6 +140,7 @@ object ClipboardHelper :
+ 
+     suspend fun delete(id: Int) {
+         clbDao.delete(id)
++        markCurrentClipSeen()
+         updateItemCount()
+     }
+ 
+@@ -143,6 +150,7 @@ object ClipboardHelper :
+         } else {
+             clbDao.deleteAll()
+         }
++        markCurrentClipSeen()
+         updateItemCount()
+     }
+ 
+@@ -159,10 +167,52 @@ object ClipboardHelper :
       */
      override fun onPrimaryClipChanged() {
-+        // 剪贴板收集已停用（常用语模式）：即使旧监听残留也不入库。
-+        if (true) return
          val clip = clipboardManager.primaryClip ?: return
++        ingest(clip)
++    }
++
++    /**
++     * 面板打开时主动读一次当前剪贴板：复制发生在别的 App 里、键盘没露面时，
++     * 系统可能不给后台输入法发变化通知/读不到内容，只靠监听就会漏掉刚复制的
++     * 那一条（剪刀点开是空的）。键盘露面后是前台，这时读得到。
++     * 已处理过的同一条（时间戳相同）不重复进，删掉/清空后也不会复活。
++     */
++    fun importCurrentClip() {
++        if (!enabledPref.getValue()) return
++        val clip = runCatching { clipboardManager.primaryClip }.getOrNull() ?: return
++        ingest(clip)
++    }
++
++    private fun seenPrefs() =
++        appContext.getSharedPreferences("clipboard_helper", Context.MODE_PRIVATE)
++
++    private fun markCurrentClipSeen() {
++        if (!::appContext.isInitialized) return
++        val ts = runCatching { clipboardManager.primaryClip?.description?.timestamp }
++            .getOrNull() ?: return
++        if (ts > 0) {
++            lastClipTimestamp = ts
++            seenPrefs().edit().putLong("last_clip_timestamp", ts).apply()
++        }
++    }
++
++    private fun ingest(clip: android.content.ClipData) {
++        if (!::clbDao.isInitialized) return
++        // 敏感内容（密码/验证码，系统标了 IS_SENSITIVE）不进历史。
++        if (Build.VERSION.SDK_INT >= 33 &&
++            clip.description.extras?.getBoolean(
++                "android.content.extra.IS_SENSITIVE", false,
++            ) == true
++        ) return
          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
              val timestamp = clip.description.timestamp
+-            if (timestamp == lastClipTimestamp) return
++            val seen = if (::appContext.isInitialized) {
++                seenPrefs().getLong("last_clip_timestamp", -1L)
++            } else -1L
++            if (timestamp > 0 && (timestamp == lastClipTimestamp || timestamp == seen)) return
+             lastClipTimestamp = timestamp
++            if (::appContext.isInitialized && timestamp > 0) {
++                seenPrefs().edit().putLong("last_clip_timestamp", timestamp).apply()
++            }
+         } else {
+             val timestamp = System.currentTimeMillis()
+             val hash = clip.hashCode()
+diff --git a/app/src/main/java/com/osfans/trime/data/db/CollectionHelper.kt b/app/src/main/java/com/osfans/trime/data/db/CollectionHelper.kt
+index 3deaa1d..4405530 100644
+--- a/app/src/main/java/com/osfans/trime/data/db/CollectionHelper.kt
++++ b/app/src/main/java/com/osfans/trime/data/db/CollectionHelper.kt
+@@ -41,6 +41,8 @@ object CollectionHelper : CoroutineScope by CoroutineScope(SupervisorJob() + Dis
+ 
+     fun allBeans() = cltDao.allBeans()
+ 
++    suspend fun count(): Int = cltDao.itemCount()
++
+     suspend fun pin(id: Int) = cltDao.updatePinned(id, true)
+ 
+     suspend fun unpin(id: Int) = cltDao.updatePinned(id, false)
 diff --git a/app/src/main/java/com/osfans/trime/data/prefs/AppPrefs.kt b/app/src/main/java/com/osfans/trime/data/prefs/AppPrefs.kt
-index 6d8937c..dbaab16 100644
+index 6d8937c..16cfd55 100644
 --- a/app/src/main/java/com/osfans/trime/data/prefs/AppPrefs.kt
 +++ b/app/src/main/java/com/osfans/trime/data/prefs/AppPrefs.kt
 @@ -188,7 +188,7 @@ class AppPrefs(
@@ -1625,17 +1718,22 @@ index 6d8937c..dbaab16 100644
          val vibrateOnKeyRelease = switch(
              R.string.vibrate_on_key_release,
              VIBRATE_ON_KEY_RELEASE,
-@@ -395,7 +395,8 @@ class AppPrefs(
+@@ -395,11 +395,13 @@ class AppPrefs(
              const val CLIPBOARD_SUGGESTION_TIMEOUT = "clipboard_suggestion_timeout"
              const val CLIPBOARD_RETURN_AFTER_PASTE = "clipboard_return_after_paste"
          }
--        val clipboardListening = switch(R.string.clipboard_listening, CLIPBOARD_LISTENING, true)
-+        // 常用语模式：剪贴板收集默认关。
-+        val clipboardListening = switch(R.string.clipboard_listening, CLIPBOARD_LISTENING, false)
++        // 剪贴板收集默认开（工具栏剪刀）；隐私输入可关。
+         val clipboardListening = switch(R.string.clipboard_listening, CLIPBOARD_LISTENING, true)
++        // 上限默认 50 条（小米系统剪贴板 20 条、搜狗约 50 条，10 条太容易丢）。
          val clipboardLimit = int(
              R.string.clipboard_limit,
              CLIPBOARD_LIMIT,
-@@ -416,7 +417,7 @@ class AppPrefs(
+-            10,
++            50,
+         ) { clipboardListening.getValue() }
+         val clipboardCompareRules = editText(
+             R.string.clipboard_compare_rules,
+@@ -416,7 +418,7 @@ class AppPrefs(
          val clipboardSuggestion = switch(
              R.string.clipboard_suggestion,
              CLIPBOARD_SUGGESTION,
@@ -1695,6 +1793,50 @@ index f14bca5..b7038c6 100644
          )
  
      companion object {
+diff --git a/app/src/main/java/com/osfans/trime/data/theme/model/GeneralStyle.kt b/app/src/main/java/com/osfans/trime/data/theme/model/GeneralStyle.kt
+index 6e15db6..3017d6a 100644
+--- a/app/src/main/java/com/osfans/trime/data/theme/model/GeneralStyle.kt
++++ b/app/src/main/java/com/osfans/trime/data/theme/model/GeneralStyle.kt
+@@ -27,12 +27,12 @@ data class GeneralStyle(
+     val commentTextSize: Float = 10f,
+     val commentVerticalBias: Float = 0f,
+     val hanbFont: MaybeStringList = MaybeStringList.Empty,
+-    val horizontalGap: Int = 0,
+-    val keyboardPadding: Int = 0,
++    val horizontalGap: Float = 0f,
++    val keyboardPadding: Float = 0f,
+     val keyboardPaddingLeft: Int = 0,
+     val keyboardPaddingRight: Int = 0,
+     val keyboardPaddingBottom: Int = 0,
+-    val keyboardPaddingLand: Int = 0,
++    val keyboardPaddingLand: Float = 0f,
+     val keyboardPaddingLandBottom: Int = 0,
+     val keyFont: MaybeStringList = MaybeStringList.Empty,
+     val keyBorder: Int = 0,
+@@ -65,7 +65,7 @@ data class GeneralStyle(
+     val symbolFont: MaybeStringList = MaybeStringList.Empty,
+     val symbolTextSize: Float = 0f,
+     val textFont: MaybeStringList = MaybeStringList.Empty,
+-    val verticalGap: Int = 0,
++    val verticalGap: Float = 0f,
+     val backgroundFolder: String = "backgrounds",
+     val enterLabelMode: Int = 0,
+     val enterLabels: EnterLabel = EnterLabel(),
+diff --git a/app/src/main/java/com/osfans/trime/data/theme/model/TextKeyboard.kt b/app/src/main/java/com/osfans/trime/data/theme/model/TextKeyboard.kt
+index 1ca4625..cfe9e8b 100644
+--- a/app/src/main/java/com/osfans/trime/data/theme/model/TextKeyboard.kt
++++ b/app/src/main/java/com/osfans/trime/data/theme/model/TextKeyboard.kt
+@@ -17,8 +17,8 @@ data class TextKeyboard(
+     val keyboardHeight: Int = 0,
+     val keyboardHeightLand: Int = 0,
+     val autoHeightIndex: Int = -1,
+-    val horizontalGap: Int = 0,
+-    val verticalGap: Int = 0,
++    val horizontalGap: Float = 0f,
++    val verticalGap: Float = 0f,
+     val roundCorner: Float = -1f,
+     val keyBorder: Int = -1,
+     val columns: Int = 30,
 diff --git a/app/src/main/java/com/osfans/trime/ime/bar/InputBarDelegate.kt b/app/src/main/java/com/osfans/trime/ime/bar/InputBarDelegate.kt
 index ca2fcce..33a445c 100644
 --- a/app/src/main/java/com/osfans/trime/ime/bar/InputBarDelegate.kt
@@ -1726,6 +1868,45 @@ index ca2fcce..33a445c 100644
              syncToolbarOptionStates()
          }
      }
+diff --git a/app/src/main/java/com/osfans/trime/ime/bar/ui/CandidateUi.kt b/app/src/main/java/com/osfans/trime/ime/bar/ui/CandidateUi.kt
+index 9c78db3..3ee1703 100644
+--- a/app/src/main/java/com/osfans/trime/ime/bar/ui/CandidateUi.kt
++++ b/app/src/main/java/com/osfans/trime/ime/bar/ui/CandidateUi.kt
+@@ -16,6 +16,7 @@ import splitties.views.dsl.constraintlayout.constraintLayout
+ import splitties.views.dsl.constraintlayout.endOfParent
+ import splitties.views.dsl.constraintlayout.lParams
+ import splitties.views.dsl.constraintlayout.startOfParent
++import splitties.views.dsl.constraintlayout.topOfParent
+ import splitties.views.dsl.core.Ui
+ import splitties.views.dsl.core.add
+ 
+@@ -29,6 +30,7 @@ class CandidateUi(
+     val unrollButton =
+         ToolButton(ctx, R.drawable.ic_baseline_expand_more_24, scope).apply {
+             visibility = View.INVISIBLE
++            contentDescription = "展开候选"
+         }
+ 
+     override val root =
+@@ -37,13 +39,16 @@ class CandidateUi(
+                 unrollButton,
+                 lParams(dp(40)) {
+                     centerVertically()
++                    verticalBias = 0.85f // 与下移后的候选行对齐
+                     endOfParent()
+                 },
+             )
+             add(
+                 compatView,
+-                lParams {
+-                    centerVertically()
++                lParams(0, dp(theme.style.candidateViewHeight - 14)) {
++                    // 顶部14dp留给拼音行，候选下移，栏总高不变；高度必须给死，
++                    // 只给 top 约束时 ConstraintLayout 把高度测成 0，候选全消失。
++                    topOfParent(dp(14))
+                     startOfParent(dp(theme.style.candidatePadding / 2))
+                     before(unrollButton)
+                 },
 diff --git a/app/src/main/java/com/osfans/trime/ime/bar/ui/TabUi.kt b/app/src/main/java/com/osfans/trime/ime/bar/ui/TabUi.kt
 index f9e5db4..4312fc4 100644
 --- a/app/src/main/java/com/osfans/trime/ime/bar/ui/TabUi.kt
@@ -1757,11 +1938,102 @@ index 7d26716..8a0bce6 100644
              label.isVisible = false
              image.isVisible = true
          } else { // text icon
+diff --git a/app/src/main/java/com/osfans/trime/ime/candidates/CandidateItemUi.kt b/app/src/main/java/com/osfans/trime/ime/candidates/CandidateItemUi.kt
+index dd00452..db0189a 100644
+--- a/app/src/main/java/com/osfans/trime/ime/candidates/CandidateItemUi.kt
++++ b/app/src/main/java/com/osfans/trime/ime/candidates/CandidateItemUi.kt
+@@ -152,7 +152,7 @@ class CandidateItemUi(
+     override val root = view(::GestureFrame) {
+         add(
+             content,
+-            lParams(wrapContent, dp(theme.style.candidateViewHeight)) {
++            lParams(wrapContent, dp(theme.style.candidateViewHeight - 14)) { // 栏高54=拼音14+候选40
+                 gravity = gravityCenter
+             },
+         )
+diff --git a/app/src/main/java/com/osfans/trime/ime/candidates/unrolled/UnrolledCandidateLayout.kt b/app/src/main/java/com/osfans/trime/ime/candidates/unrolled/UnrolledCandidateLayout.kt
+index dea9e00..34a8e9c 100644
+--- a/app/src/main/java/com/osfans/trime/ime/candidates/unrolled/UnrolledCandidateLayout.kt
++++ b/app/src/main/java/com/osfans/trime/ime/candidates/unrolled/UnrolledCandidateLayout.kt
+@@ -11,9 +11,12 @@ import com.osfans.trime.R
+ import com.osfans.trime.data.theme.Theme
+ import com.osfans.trime.data.theme.ThemeScope
+ import splitties.dimensions.dp
+-import splitties.views.dsl.constraintlayout.centerInParent
++import splitties.views.dsl.constraintlayout.centerHorizontally
++import splitties.views.dsl.constraintlayout.topOfParent
+ import splitties.views.dsl.constraintlayout.lParams
+ import splitties.views.dsl.core.add
++import splitties.views.dsl.core.matchParent
++import splitties.views.dsl.core.wrapContent
+ import splitties.views.dsl.recyclerview.recyclerView
+ 
+ @SuppressLint("ViewConstructor")
+@@ -39,10 +42,14 @@ class UnrolledCandidateLayout(
+                 dp(theme.style.candidateBorderRound),
+             )
+ 
++        // 高度 wrap 贴顶：满高时 Flexbox 把几行候选摊满键盘高，行间空一大截。
++        recyclerView.setPadding(dp(4), 0, dp(4), dp(8))
++        recyclerView.clipToPadding = false
+         add(
+             recyclerView,
+-            lParams {
+-                centerInParent()
++            lParams(matchParent, wrapContent) {
++                topOfParent()
++                centerHorizontally()
+             },
+         )
+     }
+diff --git a/app/src/main/java/com/osfans/trime/ime/candidates/unrolled/window/BaseUnrolledCandidateWindow.kt b/app/src/main/java/com/osfans/trime/ime/candidates/unrolled/window/BaseUnrolledCandidateWindow.kt
+index 1996ea1..dd19a56 100644
+--- a/app/src/main/java/com/osfans/trime/ime/candidates/unrolled/window/BaseUnrolledCandidateWindow.kt
++++ b/app/src/main/java/com/osfans/trime/ime/candidates/unrolled/window/BaseUnrolledCandidateWindow.kt
+@@ -112,7 +112,7 @@ abstract class BaseUnrolledCandidateWindow(di: DI) :
+     private var candidatesSubmitJob: Job? = null
+ 
+     override fun onAttached() {
+-        lifecycleCoroutineScope = candidateLayout.findViewTreeLifecycleOwner()!!.lifecycleScope
++        lifecycleCoroutineScope = candidateLayout.findViewTreeLifecycleOwner()?.lifecycleScope ?: service.lifecycleScope
+         bar.unrollButtonStateMachine.push(UnrollButtonStateMachine.TransitionEvent.UnrolledCandidatesAttached)
+         offsetJob =
+             lifecycleCoroutineScope.launch {
+diff --git a/app/src/main/java/com/osfans/trime/ime/candidates/unrolled/window/FlexboxUnrolledCandidateWindow.kt b/app/src/main/java/com/osfans/trime/ime/candidates/unrolled/window/FlexboxUnrolledCandidateWindow.kt
+index bd54ffb..37b48ba 100644
+--- a/app/src/main/java/com/osfans/trime/ime/candidates/unrolled/window/FlexboxUnrolledCandidateWindow.kt
++++ b/app/src/main/java/com/osfans/trime/ime/candidates/unrolled/window/FlexboxUnrolledCandidateWindow.kt
+@@ -34,11 +34,10 @@ class FlexboxUnrolledCandidateWindow(di: DI) : BaseUnrolledCandidateWindow(di) {
+             ): CandidateViewHolder = super.onCreateViewHolder(parent, viewType).apply {
+                 itemView.apply {
+                     minimumWidth = dp(40)
+-                    val itemHeight = dp(theme.style.run { candidateViewHeight + commentHeight })
++                    // 展开行高 44dp（候选栏 54dp 在展开页太疏）；不 flexGrow，
++                    // 每行按字宽排、间距一致，不会一行 5 个一行 4 个还拉宽。
+                     layoutParams =
+-                        FlexboxLayoutManager
+-                            .LayoutParams(wrapContent, itemHeight)
+-                            .apply { flexGrow = 1f }
++                        FlexboxLayoutManager.LayoutParams(wrapContent, dp(41)) // 行高96px
+                 }
+             }
+ 
+@@ -54,7 +53,9 @@ class FlexboxUnrolledCandidateWindow(di: DI) : BaseUnrolledCandidateWindow(di) {
+ 
+     override val layoutManager by lazy {
+         FlexboxLayoutManager(context).apply {
+-            justifyContent = JustifyContent.SPACE_AROUND
++            // 每行贴左排齐（SPACE_AROUND 会让每行左右不齐）；
++            // 行距摊满的问题在 UnrolledCandidateLayout 把列表高度改 wrap 解决。
++            justifyContent = JustifyContent.FLEX_START
+             alignItems = AlignItems.FLEX_START
+         }
+     }
 diff --git a/app/src/main/java/com/osfans/trime/ime/clipboard/ClipboardBeanUi.kt b/app/src/main/java/com/osfans/trime/ime/clipboard/ClipboardBeanUi.kt
-index 4b2499d..eac52af 100644
+index 4b2499d..3ed1b3c 100644
 --- a/app/src/main/java/com/osfans/trime/ime/clipboard/ClipboardBeanUi.kt
 +++ b/app/src/main/java/com/osfans/trime/ime/clipboard/ClipboardBeanUi.kt
-@@ -39,9 +39,9 @@ class ClipboardBeanUi(
+@@ -39,9 +39,11 @@ class ClipboardBeanUi(
          textView {
              minLines = 1
              maxLines = 4
@@ -1769,11 +2041,35 @@ index 4b2499d..eac52af 100644
 +            textSize = 16f
              typeface = theme.fonts.key
 -            setPaddingDp(8, 4, 8, 4)
-+            setPaddingDp(18, 12, 18, 12)
++            setPaddingDp(16, 4, 34, 4)
++            includeFontPadding = false
++            gravity = android.view.Gravity.CENTER_VERTICAL
              ellipsize = TextUtils.TruncateAt.END
              setTextColor(scope.colors.keyTextColor)
          }
-@@ -75,14 +75,11 @@ class ClipboardBeanUi(
+@@ -51,7 +53,7 @@ class ClipboardBeanUi(
+             imageDrawable =
+                 drawable(R.drawable.ic_baseline_push_pin_24)!!.apply {
+                     setTint(scope.colors.keySymbolColor)
+-                    setAlpha(0.3f)
++                    setAlpha(0.55f)
+                 }
+         }
+ 
+@@ -65,9 +67,9 @@ class ClipboardBeanUi(
+             )
+             add(
+                 pin,
+-                lParams(dp(12), dp(12)) {
+-                    bottomOfParent(dp(2))
+-                    endOfParent(dp(2))
++                lParams(dp(16), dp(16)) {
++                    centerVertically()
++                    endOfParent(dp(10))
+                 },
+             )
+         }
+@@ -75,14 +77,11 @@ class ClipboardBeanUi(
      override val root =
          GestureFrame(ctx).apply {
              isClickable = true
@@ -1785,15 +2081,15 @@ index 4b2499d..eac52af 100644
 -                    dp(theme.style.keyBorder),
 -                    dp(theme.style.roundCorner),
 -                )
-+            minimumHeight = dp(56)
++            minimumHeight = dp(31) // 卡高72px
 +            background = android.graphics.drawable.GradientDrawable().apply {
-+                cornerRadius = dp(16).toFloat()
++                cornerRadius = dp(9.4f).toFloat() // 圆角22px
 +                setColor(scope.colors.keyBackColor)
 +            }
              add(layout, lParams(matchParent, matchParent))
              layoutParams = lParams(matchParent, wrapContent)
          }
-@@ -99,12 +96,9 @@ class ClipboardBeanUi(
+@@ -99,12 +98,9 @@ class ClipboardBeanUi(
      fun refreshColors() {
          textView.setTextColor(scope.colors.keyTextColor)
          pin.drawable?.setTint(scope.colors.keySymbolColor)
@@ -1805,13 +2101,39 @@ index 4b2499d..eac52af 100644
 -                ctx.dp(theme.style.roundCorner),
 -            )
 +        root.background = android.graphics.drawable.GradientDrawable().apply {
-+            cornerRadius = ctx.dp(16).toFloat()
++            cornerRadius = ctx.dp(9.4f).toFloat()
 +            setColor(scope.colors.keyBackColor)
 +        }
      }
  }
+diff --git a/app/src/main/java/com/osfans/trime/ime/clipboard/ClipboardLayout.kt b/app/src/main/java/com/osfans/trime/ime/clipboard/ClipboardLayout.kt
+index b4a7271..53a0d1f 100644
+--- a/app/src/main/java/com/osfans/trime/ime/clipboard/ClipboardLayout.kt
++++ b/app/src/main/java/com/osfans/trime/ime/clipboard/ClipboardLayout.kt
+@@ -11,6 +11,7 @@ import androidx.constraintlayout.widget.ConstraintLayout
+ import androidx.viewpager2.widget.ViewPager2
+ import com.osfans.trime.data.theme.ThemeScope
+ import splitties.views.dsl.constraintlayout.centerInParent
++import splitties.views.dsl.core.matchParent
+ import splitties.views.dsl.constraintlayout.lParams
+ import splitties.views.dsl.core.add
+ import splitties.views.dsl.core.view
+@@ -23,11 +24,7 @@ class ClipboardLayout(context: Context, scope: ThemeScope) : ConstraintLayout(co
+     val titleUi = ClipboardTitleUi(context, scope)
+ 
+     init {
+-        add(
+-            viewPager,
+-            lParams {
+-                centerInParent()
+-            },
+-        )
++        // 满宽满高：原来 wrapContent 居中，整页被内容宽度挤窄、位置不居中（她真机反馈）
++        add(viewPager, lParams(matchParent, matchParent))
+     }
+ }
 diff --git a/app/src/main/java/com/osfans/trime/ime/clipboard/ClipboardPageUi.kt b/app/src/main/java/com/osfans/trime/ime/clipboard/ClipboardPageUi.kt
-index b111cb9..3c55ab2 100644
+index b111cb9..30b2553 100644
 --- a/app/src/main/java/com/osfans/trime/ime/clipboard/ClipboardPageUi.kt
 +++ b/app/src/main/java/com/osfans/trime/ime/clipboard/ClipboardPageUi.kt
 @@ -7,6 +7,7 @@ package com.osfans.trime.ime.clipboard
@@ -1822,26 +2144,26 @@ index b111cb9..3c55ab2 100644
  import com.osfans.trime.ime.symbol.SpacesItemDecoration
  import splitties.dimensions.dp
  import splitties.views.dsl.core.Ui
-@@ -16,9 +17,12 @@ import splitties.views.dsl.core.matchParent
+@@ -16,9 +17,13 @@ import splitties.views.dsl.core.matchParent
  import splitties.views.dsl.core.view
  import splitties.views.dsl.recyclerview.recyclerView
  
 -class ClipboardPageUi(override val ctx: Context) : Ui {
 +class ClipboardPageUi(override val ctx: Context, private val scope: ThemeScope) : Ui {
      val recyclerView = recyclerView {
--        addItemDecoration(SpacesItemDecoration(dp(4)))
-+        addItemDecoration(SpacesItemDecoration(dp(6)))
-+        setPadding(dp(16), dp(10), dp(16), dp(10))
++        isVerticalScrollBarEnabled = false
+         addItemDecoration(SpacesItemDecoration(dp(4)))
++        setPadding(dp(0), dp(8), dp(0), dp(18)) // 底部留白，最后一张卡不被切
 +        clipToPadding = false
 +        setBackgroundColor(scope.colors.backColor)
      }
  
      override val root = view(::FrameLayout) {
 diff --git a/app/src/main/java/com/osfans/trime/ime/clipboard/ClipboardTitleUi.kt b/app/src/main/java/com/osfans/trime/ime/clipboard/ClipboardTitleUi.kt
-index e3a1ee0..030f73d 100644
+index e3a1ee0..1cbf8dc 100644
 --- a/app/src/main/java/com/osfans/trime/ime/clipboard/ClipboardTitleUi.kt
 +++ b/app/src/main/java/com/osfans/trime/ime/clipboard/ClipboardTitleUi.kt
-@@ -1,49 +1,65 @@
+@@ -1,49 +1,98 @@
 -/*
 - * SPDX-FileCopyrightText: 2015 - 2025 Rime community
 - * SPDX-License-Identifier: GPL-3.0-or-later
@@ -1852,9 +2174,9 @@ index e3a1ee0..030f73d 100644
  import android.content.Context
 -import com.osfans.trime.R
 -import com.osfans.trime.data.theme.Theme
-+import android.graphics.Color
 +import android.graphics.drawable.GradientDrawable
 +import android.view.Gravity
++import android.view.View
 +import android.widget.LinearLayout
 +import android.widget.TextView
  import com.osfans.trime.data.theme.ThemeScope
@@ -1870,17 +2192,38 @@ index e3a1ee0..030f73d 100644
 -import splitties.views.dsl.core.add
 -import splitties.views.dsl.core.wrapContent
  
-+/** 常用语页顶部：左下箭头圆钮、中间胶囊标签（只有常用语）、右加号圆钮。 */
++/**
++ * 剪贴板/常用语页顶部：左返回圆钮、中间单标签胶囊、右操作钮。
++ * 工具栏剪刀进来只有「剪贴板」，底栏右进来只有「常用语」，不做双标签。
++ */
  class ClipboardTitleUi(override val ctx: Context, private val scope: ThemeScope) : Ui {
 -    private val theme: Theme get() = scope.theme
--
--    val tabLayout = InputTabLayout(ctx)
--
--    val deleteAllButton = ToolButton(ctx, R.drawable.ic_baseline_delete_sweep_24, scope)
-+    val backButton = circleButton("⌄").apply { contentDescription = "返回键盘" }
-+    val addButton = circleButton("⊕").apply { contentDescription = "添加常用语" }
++    // 左上 chevron（无圆底），照原图
++    val backButton = TextView(ctx).apply {
++        text = "⌄"; contentDescription = "返回键盘"; textSize = 26f
++        gravity = Gravity.CENTER
++        setTextColor(scope.colors.keyTextColor)
++        layoutParams = LinearLayout.LayoutParams(ctx.dp(40), ctx.dp(36))
++    }
++    val addButton = circleButton("⊕").apply { contentDescription = "添加" }
++
++    var onTabSelected: ((Int) -> Unit)? = null
++
++    /** 右钮随标签变：常用语页是添加（⊕），剪贴板页是清空（文字，别拿加号冒充）。 */
++    fun setActionMode(phrases: Boolean) {
++        addButton.text = if (phrases) "⊕" else "清空"
++        addButton.textSize = if (phrases) 20f else 13f
++        addButton.contentDescription = if (phrases) "添加常用语" else "清空剪贴板"
++        addButton.layoutParams = LinearLayout.LayoutParams(
++            ctx.dp(if (phrases) 36 else 52), ctx.dp(36),
++        )
++        addButton.background = GradientDrawable().apply {
++            cornerRadius = ctx.dp(18).toFloat()
++            setColor(scope.colors.keyBackColor)
++        }
++    }
  
--    private val size = theme.style.run { candidateViewHeight + commentHeight }
+-    val tabLayout = InputTabLayout(ctx)
 +    private fun circleButton(text: String) = TextView(ctx).apply {
 +        this.text = text
 +        textSize = 20f
@@ -1890,9 +2233,21 @@ index e3a1ee0..030f73d 100644
 +            shape = GradientDrawable.OVAL
 +            setColor(scope.colors.keyBackColor)
 +        }
-+        // 栏高 48dp：圆钮 36dp + 上下留白才不被裁。
 +        layoutParams = LinearLayout.LayoutParams(ctx.dp(36), ctx.dp(36))
 +    }
+ 
+-    val deleteAllButton = ToolButton(ctx, R.drawable.ic_baseline_delete_sweep_24, scope)
++    private fun tabView(label: String, index: Int) = TextView(ctx).apply {
++        text = label
++        textSize = 15f
++        gravity = Gravity.CENTER
++        setPadding(ctx.dp(18), ctx.dp(7), ctx.dp(18), ctx.dp(7))
++        setOnClickListener { onTabSelected?.invoke(index) }
++    }
+ 
+-    private val size = theme.style.run { candidateViewHeight + commentHeight }
++    val clipboardTab = tabView("剪贴板", 0)
++    val phrasesTab = tabView("常用语", 1)
  
 -    override val root = constraintLayout {
 -        add(
@@ -1907,46 +2262,44 @@ index e3a1ee0..030f73d 100644
 -            lParams(dp(size), dp(size)) {
 -                centerVertically()
 -                endOfParent()
++    /** 单标签：phrasesOnly=true 只显示常用语，否则只显示剪贴板。 */
++    fun setTabs(phrasesOnly: Boolean, selected: Int) {
++        clipboardTab.visibility = if (phrasesOnly) View.GONE else View.VISIBLE
++        phrasesTab.visibility = if (phrasesOnly) View.VISIBLE else View.GONE
++        fun style(tab: TextView, on: Boolean) {
++            // 去胶囊粗灰环：纯文字标题
++            tab.setTextColor(scope.colors.keyTextColor)
++            tab.background = null
++            tab.alpha = 1f
++        }
++        style(clipboardTab, selected == 0)
++        style(phrasesTab, selected == 1)
++    }
++
 +    override val root = LinearLayout(ctx).apply {
 +        gravity = Gravity.CENTER_VERTICAL
 +        setBackgroundColor(scope.colors.backColor)
-+        setPadding(ctx.dp(16), ctx.dp(4), ctx.dp(16), ctx.dp(4))
++        setPadding(ctx.dp(0), ctx.dp(4), ctx.dp(0), ctx.dp(4))
 +        addView(backButton)
++        // 胶囊按内容宽居中：单标签时不再拉满整行只剩中间一小块白。
++        addView(View(ctx).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
 +        addView(
 +            LinearLayout(ctx).apply {
 +                gravity = Gravity.CENTER
-+                background = GradientDrawable().apply {
-+                    cornerRadius = ctx.dp(24).toFloat()
-+                    setColor(scope.colors.offKeyBackColor)
-+                }
 +                setPadding(ctx.dp(6), ctx.dp(5), ctx.dp(6), ctx.dp(5))
-+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
-+                    marginStart = ctx.dp(28)
-+                    marginEnd = ctx.dp(28)
-+                }
-+                addView(
-+                    TextView(ctx).apply {
-+                        text = "常用语"
-+                        textSize = 17f
-+                        gravity = Gravity.CENTER
-+                        setTextColor(scope.colors.keyTextColor)
-+                        background = GradientDrawable().apply {
-+                            cornerRadius = ctx.dp(20).toFloat()
-+                            setColor(scope.colors.keyBackColor)
-+                        }
-+                        setPadding(ctx.dp(36), ctx.dp(8), ctx.dp(36), ctx.dp(8))
-+                    },
-+                )
++                addView(clipboardTab)
++                addView(phrasesTab)
              },
          )
++        addView(View(ctx).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
 +        addView(addButton)
      }
  }
 diff --git a/app/src/main/java/com/osfans/trime/ime/clipboard/ClipboardWindow.kt b/app/src/main/java/com/osfans/trime/ime/clipboard/ClipboardWindow.kt
-index 01b7ebc..73a2102 100644
+index 01b7ebc..54a8cb7 100644
 --- a/app/src/main/java/com/osfans/trime/ime/clipboard/ClipboardWindow.kt
 +++ b/app/src/main/java/com/osfans/trime/ime/clipboard/ClipboardWindow.kt
-@@ -7,19 +7,20 @@ package com.osfans.trime.ime.clipboard
+@@ -7,8 +7,11 @@ package com.osfans.trime.ime.clipboard
  
  import android.app.AlertDialog
  import android.content.Intent
@@ -1959,10 +2312,7 @@ index 01b7ebc..73a2102 100644
  import androidx.lifecycle.lifecycleScope
  import androidx.paging.Pager
  import androidx.paging.PagingConfig
- import com.osfans.trime.R
--import com.osfans.trime.data.db.ClipboardHelper
- import com.osfans.trime.data.db.CollectionHelper
- import com.osfans.trime.data.db.DatabaseBean
+@@ -19,7 +22,6 @@ import com.osfans.trime.data.db.DatabaseBean
  import com.osfans.trime.data.prefs.AppPrefs
  import com.osfans.trime.data.theme.Theme
  import com.osfans.trime.data.theme.ThemeScope
@@ -1970,7 +2320,7 @@ index 01b7ebc..73a2102 100644
  import com.osfans.trime.ime.core.TrimeInputMethodService
  import com.osfans.trime.ime.keyboard.KeyboardWindow
  import com.osfans.trime.ime.segments.SegmentsWindow
-@@ -35,6 +36,10 @@ import splitties.views.recyclerview.verticalLayoutManager
+@@ -35,6 +37,10 @@ import splitties.views.recyclerview.verticalLayoutManager
  
  class ClipboardWindow(di: DI, private val initialTab: Int = 0) : BoardWindow.BarBoardWindow(di) {
  
@@ -1981,30 +2331,37 @@ index 01b7ebc..73a2102 100644
      private val service: TrimeInputMethodService by instance()
      private val windowManager: BoardWindowManager by instance()
      private val scope: ThemeScope by instance()
-@@ -47,61 +52,12 @@ class ClipboardWindow(di: DI, private val initialTab: Int = 0) : BoardWindow.Bar
+@@ -47,16 +53,21 @@ class ClipboardWindow(di: DI, private val initialTab: Int = 0) : BoardWindow.Bar
      private val prefs = AppPrefs.defaultInstance().clipboard
      private val clipboardReturnAfterPaste by prefs.clipboardReturnAfterPaste
  
 -    private val clipboardBeansPager by lazy {
 -        Pager(PagingConfig(pageSize = 16)) { ClipboardHelper.allBeans() }
 -    }
-+    // 只要常用语：不再加载剪贴板数据（收集也已停，见 ClipboardHelper）。
++    // 入口决定形态，两边都是单页：工具栏剪刀进来（initialTab=0）只有剪贴板，
++    // 不要常用语标签；底栏右/菜单常用语进来（initialTab=1）只有常用语。
++    private val phrasesOnly = initialTab == 1
++    private var currentTab = initialTab
++
      private val collectionBeansPager by lazy {
          Pager(PagingConfig(pageSize = 16)) { CollectionHelper.allBeans() }
      }
 -    private var clipboardBeansSubmitJob: Job? = null
++    private val clipboardBeansPager by lazy {
++        Pager(PagingConfig(pageSize = 16)) { ClipboardHelper.allBeans() }
++    }
      private var collectionBeansSubmitJob: Job? = null
++    private var clipboardBeansSubmitJob: Job? = null
  
 -    private val clipboardBeansAdapter by lazy {
--        object : ClipboardAdapter(scope) {
--            override fun onPaste(bean: DatabaseBean) {
--                val text = bean.text ?: return
--                service.commitText(text)
--                if (clipboardReturnAfterPaste) {
--                    windowManager.attachWindow(KeyboardWindow)
--                }
--            }
--
++    private val collectionBeansAdapter by lazy {
+         object : ClipboardAdapter(scope) {
+             override fun onPaste(bean: DatabaseBean) {
+                 val text = bean.text ?: return
+@@ -66,16 +77,8 @@ class ClipboardWindow(di: DI, private val initialTab: Int = 0) : BoardWindow.Bar
+                 }
+             }
+ 
 -            override fun onPin(id: Int) {
 -                service.lifecycleScope.launch { ClipboardHelper.pin(id) }
 -            }
@@ -2013,44 +2370,21 @@ index 01b7ebc..73a2102 100644
 -                service.lifecycleScope.launch { ClipboardHelper.unpin(id) }
 -            }
 -
--            override fun onEdit(id: Int) {
+             override fun onEdit(id: Int) {
 -                AppUtils.launchClipEdit(context, id, ClipEditActivity.FROM_CLIPBOARD)
--            }
--
--            override fun onShare(bean: DatabaseBean) {
--                val text = bean.text ?: return
--                launchTextSharing(text)
--            }
--
--            override fun onSegment(bean: DatabaseBean) {
--                val text = bean.text ?: return
--                windowManager.attachWindow(SegmentsWindow(di, text))
--            }
--
--            override fun onCollect(bean: DatabaseBean) {
--                service.lifecycleScope.launch {
--                    CollectionHelper.addNewBean(bean.text ?: "")
--                }
--            }
--
--            override fun onDelete(id: Int) {
--                service.lifecycleScope.launch { ClipboardHelper.delete(id) }
--            }
--
--            override val enableCollection: Boolean = true
--        }
--    }
--
-     private val collectionBeansAdapter by lazy {
-         object : ClipboardAdapter(scope) {
-             override fun onPaste(bean: DatabaseBean) {
-@@ -127,59 +83,120 @@ class ClipboardWindow(di: DI, private val initialTab: Int = 0) : BoardWindow.Bar
++                AppUtils.launchClipEdit(context, id, ClipEditActivity.FROM_COLLECTION)
              }
  
-             override fun onDelete(id: Int) {
--                service.lifecycleScope.launch { CollectionHelper.delete(id) }
+             override fun onShare(bean: DatabaseBean) {
+@@ -88,54 +91,99 @@ class ClipboardWindow(di: DI, private val initialTab: Int = 0) : BoardWindow.Bar
+                 windowManager.attachWindow(SegmentsWindow(di, text))
+             }
+ 
+-            override fun onCollect(bean: DatabaseBean) {
++            override fun onDelete(id: Int) {
 +                // 删除先确认，别长按误触就没了。
-+                service.lifecycleScope.launch {
+                 service.lifecycleScope.launch {
+-                    CollectionHelper.addNewBean(bean.text ?: "")
 +                    val text = CollectionHelper.get(id)?.text.orEmpty()
 +                    val dialog = AlertDialog.Builder(context)
 +                        .setTitle("删除常用语")
@@ -2064,22 +2398,101 @@ index 01b7ebc..73a2102 100644
 +                        .setNegativeButton(R.string.cancel, null)
 +                        .create()
 +                    runCatching { service.showDialog(dialog) }
-+                }
+                 }
              }
  
-             override val enableCollection: Boolean = false
+-            override fun onDelete(id: Int) {
+-                service.lifecycleScope.launch { ClipboardHelper.delete(id) }
+-            }
++            override val enableCollection: Boolean = false
++        }
++    }
+ 
+-            override val enableCollection: Boolean = true
++    private val collectionPage by lazy {
++        ClipboardPageUi(context, scope).apply {
++            recyclerView.apply {
++                layoutManager = verticalLayoutManager()
++                adapter = collectionBeansAdapter
++            }
          }
      }
  
--    private val clipboardPage by lazy {
+-    private val collectionBeansAdapter by lazy {
++    private val clipboardBeansAdapter by lazy {
+         object : ClipboardAdapter(scope) {
+             override fun onPaste(bean: DatabaseBean) {
+                 val text = bean.text ?: return
+-                service.commitText(text)
++                service.commitText(text, countStats = false) // 粘贴不算输入字数
+                 if (clipboardReturnAfterPaste) {
+                     windowManager.attachWindow(KeyboardWindow)
+                 }
+             }
+ 
+             override fun onEdit(id: Int) {
+-                AppUtils.launchClipEdit(context, id, ClipEditActivity.FROM_COLLECTION)
++                AppUtils.launchClipEdit(context, id, ClipEditActivity.FROM_CLIPBOARD)
+             }
+ 
+             override fun onShare(bean: DatabaseBean) {
+-                val text = bean.text ?: return
+-                launchTextSharing(text)
++                bean.text?.let { launchTextSharing(it) }
+             }
+ 
+             override fun onSegment(bean: DatabaseBean) {
+-                val text = bean.text ?: return
+-                windowManager.attachWindow(SegmentsWindow(di, text))
++                bean.text?.let { windowManager.attachWindow(SegmentsWindow(di, it)) }
++            }
++
++            override fun onCollect(bean: DatabaseBean) {
++                bean.text?.let {
++                    CollectionHelper.addNewBean(it)
++                    Toast.makeText(service, "已收藏到常用语", Toast.LENGTH_SHORT).show()
++                }
++            }
++
++            override fun onPin(id: Int) {
++                service.lifecycleScope.launch { ClipboardHelper.pin(id) }
++            }
++
++            override fun onUnpin(id: Int) {
++                service.lifecycleScope.launch { ClipboardHelper.unpin(id) }
+             }
+ 
+             override fun onDelete(id: Int) {
+-                service.lifecycleScope.launch { CollectionHelper.delete(id) }
++                service.lifecycleScope.launch {
++                    val text = ClipboardHelper.get(id)?.text.orEmpty()
++                    val dialog = AlertDialog.Builder(context)
++                        .setTitle("删除这条剪贴板")
++                        .setMessage(text.take(80))
++                        .setPositiveButton("删除") { _, _ ->
++                            service.lifecycleScope.launch {
++                                ClipboardHelper.delete(id)
++                                Toast.makeText(service, "已删除", Toast.LENGTH_SHORT).show()
++                            }
++                        }
++                        .setNegativeButton(R.string.cancel, null)
++                        .create()
++                    runCatching { service.showDialog(dialog) }
++                }
+             }
+ 
+-            override val enableCollection: Boolean = false
++            override val enableCollection: Boolean = true
+         }
+     }
+ 
+     private val clipboardPage by lazy {
 -        ClipboardPageUi(context).apply {
-+    private val collectionPage by lazy {
 +        ClipboardPageUi(context, scope).apply {
              recyclerView.apply {
                  layoutManager = verticalLayoutManager()
--                adapter = clipboardBeansAdapter
-+                adapter = collectionBeansAdapter
-             }
+                 adapter = clipboardBeansAdapter
+@@ -143,43 +191,160 @@ class ClipboardWindow(di: DI, private val initialTab: Int = 0) : BoardWindow.Bar
          }
      }
  
@@ -2089,6 +2502,21 @@ index 01b7ebc..73a2102 100644
 -                layoutManager = verticalLayoutManager()
 -                adapter = collectionBeansAdapter
 -            }
++    private val clipEmptyView by lazy {
++        TextView(context).apply {
++            text = "暂无剪贴板内容\n复制文字后会出现在这里"
++            textSize = 15f
++            gravity = Gravity.CENTER
++            setTextColor(scope.colors.commentTextColor)
++            // 默认先显示空提示，有数据再藏；只靠 LoadState 时加载失败/未初始化会整页空白。
++            visibility = View.VISIBLE
++            layoutParams = ViewGroup.LayoutParams(
++                ViewGroup.LayoutParams.MATCH_PARENT,
++                ViewGroup.LayoutParams.MATCH_PARENT,
++            )
++        }
++    }
++
 +    private val emptyView by lazy {
 +        TextView(context).apply {
 +            text = "暂无常用语\n点右上角 + 添加"
@@ -2105,6 +2533,11 @@ index 01b7ebc..73a2102 100644
  
      override fun onCreateView() = ClipboardLayout(context, scope).apply {
          clipboardLayout = this
+-        clipboardPagesAdapter = object : ClipboardPagesAdapter() {
+-            override fun getItemCount(): Int = 2
+-            override fun onCreatePage(position: Int): ClipboardPageUi = when (position) {
+-                0 -> clipboardPage
+-                else -> collectionPage
 +        // 空状态提示盖在列表上，有数据自动隐藏。
 +        (collectionPage.root as? ViewGroup)?.let { page ->
 +            (emptyView.parent as? ViewGroup)?.removeView(emptyView)
@@ -2129,34 +2562,84 @@ index 01b7ebc..73a2102 100644
 +                }
 +            },
 +        )
-+        // 只要常用语，不要剪贴板：只有一页。
-         clipboardPagesAdapter = object : ClipboardPagesAdapter() {
--            override fun getItemCount(): Int = 2
--            override fun onCreatePage(position: Int): ClipboardPageUi = when (position) {
--                0 -> clipboardPage
--                else -> collectionPage
--            }
-+            override fun getItemCount(): Int = 1
-+            override fun onCreatePage(position: Int): ClipboardPageUi = collectionPage
++        (clipboardPage.root as? ViewGroup)?.let { page ->
++            (clipEmptyView.parent as? ViewGroup)?.removeView(clipEmptyView)
++            page.addView(clipEmptyView)
++        }
++        clipboardBeansAdapter.addLoadStateListener { states ->
++            val done = states.refresh is androidx.paging.LoadState.NotLoading
++            val empty = done && clipboardBeansAdapter.itemCount == 0
++            clipEmptyView.visibility = if (empty) View.VISIBLE else View.GONE
++            // 空剪贴板隐藏「清空」
++            if (!phrasesOnly) {
++                titleUi.addButton.visibility =
++                    if (clipboardBeansAdapter.itemCount == 0) View.INVISIBLE else View.VISIBLE
+             }
          }
++        clipboardBeansAdapter.registerAdapterDataObserver(
++            object : androidx.recyclerview.widget.RecyclerView.AdapterDataObserver() {
++                override fun onChanged() = syncClipEmpty()
++                override fun onItemRangeInserted(positionStart: Int, itemCount: Int) = syncClipEmpty()
++                override fun onItemRangeRemoved(positionStart: Int, itemCount: Int) = syncClipEmpty()
++                private fun syncClipEmpty() {
++                    if (clipboardBeansAdapter.itemCount > 0) {
++                        clipEmptyView.visibility = View.GONE
++                    } else {
++                        clipEmptyView.visibility = View.VISIBLE
++                    }
++                    if (!phrasesOnly) {
++                        titleUi.addButton.visibility =
++                            if (clipboardBeansAdapter.itemCount == 0) View.INVISIBLE else View.VISIBLE
++                    }
++                }
++            },
++        )
++        clipboardPagesAdapter = object : ClipboardPagesAdapter() {
++            override fun getItemCount(): Int = 1
++            override fun onCreatePage(position: Int): ClipboardPageUi =
++                if (phrasesOnly) collectionPage else clipboardPage
++        }
          viewPager.apply {
              adapter = clipboardPagesAdapter
 +            isUserInputEnabled = false
++            registerOnPageChangeCallback(
++                object : androidx.viewpager2.widget.ViewPager2.OnPageChangeCallback() {
++                    override fun onPageSelected(position: Int) {
++                        currentTab = initialTab
++                        titleUi.setTabs(phrasesOnly, currentTab)
++                        titleUi.setActionMode(currentTab == 1)
++                    }
++                },
++            )
          }
 -        titleUi.apply {
 -            tabLayout.onConfigureTab(viewPager) { tabUi, position ->
 -                configureTab(tabUi, position)
--            }
++        titleUi.setTabs(phrasesOnly, currentTab)
++        titleUi.setActionMode(currentTab == 1)
++        // setActionMode 会把「清空」重置为可见；空剪贴板先藏，数据加载后由监听同步。
++        if (!phrasesOnly) titleUi.addButton.visibility = View.INVISIBLE
++        titleUi.onTabSelected = { /* 单页无标签可切换 */ }
++        titleUi.backButton.setOnClickListener {
++            windowManager.attachWindow(KeyboardWindow)
++        }
++        titleUi.addButton.setOnClickListener {
++            if (currentTab == 1) {
++                promptAddPhrase()
++            } else {
++                promptDeleteAll {
++                    // 置顶是特意留的，清空只清未置顶（照成熟剪贴板做法）。
++                    ClipboardHelper.deleteAll(skipUnpinned = true)
++                    Toast.makeText(service, "已清空未置顶的剪贴板", Toast.LENGTH_SHORT).show()
++                }
+             }
 -            deleteAllButton.setOnClickListener {
 -                val currentItem = viewPager.currentItem
 -                when (currentItem) {
 -                    0 -> promptDeleteAll {
 -                        ClipboardHelper.deleteAll(ClipboardHelper.haveUnpinned())
 -                    }
-+        titleUi.backButton.setOnClickListener {
-+            windowManager.attachWindow(KeyboardWindow)
 +        }
-+        titleUi.addButton.setOnClickListener { promptAddPhrase() }
 +    }
  
 -                    else -> promptDeleteAll {
@@ -2193,7 +2676,18 @@ index 01b7ebc..73a2102 100644
          }
      }
  
-@@ -207,31 +224,9 @@ class ClipboardWindow(di: DI, private val initialTab: Int = 0) : BoardWindow.Bar
+@@ -196,8 +361,8 @@ class ClipboardWindow(di: DI, private val initialTab: Int = 0) : BoardWindow.Bar
+ 
+     private fun promptDeleteAll(action: suspend () -> Unit) {
+         val dialog = AlertDialog.Builder(context)
+-            .setTitle(R.string.delete_all)
+-            .setMessage(R.string.ask_to_delete_all)
++            .setTitle("清空剪贴板")
++            .setMessage("只清空未置顶的内容，置顶的会保留。")
+             .setPositiveButton(R.string.ok) { _, _ ->
+                 service.lifecycleScope.launch {
+                     action()
+@@ -207,53 +372,46 @@ class ClipboardWindow(di: DI, private val initialTab: Int = 0) : BoardWindow.Bar
          service.showDialog(dialog)
      }
  
@@ -2220,20 +2714,43 @@ index 01b7ebc..73a2102 100644
 -        clipboardBeansSubmitJob = service.lifecycleScope.launch {
 -            clipboardBeansPager.flow.collect {
 -                clipboardBeansAdapter.submitData(it)
--            }
--        }
++        // 剪贴板收集：默认开；隐私输入开着时不强开。
++        val privacyOn = service.getSharedPreferences(
++            "menu_panel", android.content.Context.MODE_PRIVATE,
++        ).getBoolean("privacy_on", false)
++        if (!privacyOn && !prefs.clipboardListening.getValue()) {
++            prefs.clipboardListening.setValue(true)
++        }
 +        clipboardLayout.viewPager.setCurrentItem(0, false)
-         collectionBeansSubmitJob = service.lifecycleScope.launch {
-             collectionBeansPager.flow.collect {
-                 collectionBeansAdapter.submitData(it)
-@@ -240,19 +235,12 @@ class ClipboardWindow(di: DI, private val initialTab: Int = 0) : BoardWindow.Bar
++        clipboardLayout.titleUi.setTabs(phrasesOnly, currentTab)
++        if (phrasesOnly) {
++            collectionBeansSubmitJob = service.lifecycleScope.launch {
++                collectionBeansPager.flow.collect {
++                    collectionBeansAdapter.submitData(it)
++                }
+             }
+         }
+-        collectionBeansSubmitJob = service.lifecycleScope.launch {
+-            collectionBeansPager.flow.collect {
+-                collectionBeansAdapter.submitData(it)
++        if (!phrasesOnly) {
++            // 刚在别的 App 复制完点剪刀进来：主动读当前剪贴板补进历史。
++            ClipboardHelper.importCurrentClip()
++            clipboardBeansSubmitJob = service.lifecycleScope.launch {
++                clipboardBeansPager.flow.collect {
++                    clipboardBeansAdapter.submitData(it)
++                }
+             }
+         }
      }
  
      override fun onDetached() {
 -        clipboardBeansAdapter.dismissPopupMenu()
          collectionBeansAdapter.dismissPopupMenu()
 -        clipboardBeansSubmitJob?.cancel()
++        clipboardBeansAdapter.dismissPopupMenu()
          collectionBeansSubmitJob?.cancel()
++        clipboardBeansSubmitJob?.cancel()
      }
  
      override fun refreshColors() {
@@ -2244,8 +2761,10 @@ index 01b7ebc..73a2102 100644
 -        }
 -        clipboardBeansAdapter.refreshColors()
          collectionBeansAdapter.refreshColors()
++        clipboardBeansAdapter.refreshColors()
      }
  
+     override fun onCreateBarView(): View = clipboardLayout.titleUi.root
 diff --git a/app/src/main/java/com/osfans/trime/ime/composition/PreeditDelegate.kt b/app/src/main/java/com/osfans/trime/ime/composition/PreeditDelegate.kt
 index db380a5..8206314 100644
 --- a/app/src/main/java/com/osfans/trime/ime/composition/PreeditDelegate.kt
@@ -2269,7 +2788,7 @@ index db380a5..8206314 100644
              touchEventReceiverWindow.show()
          } else {
 diff --git a/app/src/main/java/com/osfans/trime/ime/core/InputView.kt b/app/src/main/java/com/osfans/trime/ime/core/InputView.kt
-index 92ea752..8a543e8 100644
+index 92ea752..2fc3fc8 100644
 --- a/app/src/main/java/com/osfans/trime/ime/core/InputView.kt
 +++ b/app/src/main/java/com/osfans/trime/ime/core/InputView.kt
 @@ -12,6 +12,9 @@ import android.view.View
@@ -2303,7 +2822,7 @@ index 92ea752..8a543e8 100644
  
  /**
   * Successor of the old InputRoot
-@@ -93,12 +101,60 @@ class InputView(
+@@ -93,12 +101,110 @@ class InputView(
              setOnClickListener(placeholderListener)
          }
  
@@ -2312,7 +2831,8 @@ index 92ea752..8a543e8 100644
 +    private val bottomLeftButton =
 +        imageView {
 +            imageResource = R.drawable.ic_bottom_keyboard_outline
-+            scaleType = ImageView.ScaleType.CENTER
++            scaleType = ImageView.ScaleType.FIT_CENTER
++            setPadding(dp(15), dp(7), dp(15), dp(7)) // 图形约58x52px
 +            contentDescription = "切换输入法"
 +            setOnClickListener { inputMethodManager.showInputMethodPicker() }
 +            setOnLongClickListener {
@@ -2324,10 +2844,49 @@ index 92ea752..8a543e8 100644
 +    private val bottomRightButton =
 +        imageView {
 +            imageResource = R.drawable.ic_bottom_clipboard_outline
-+            scaleType = ImageView.ScaleType.CENTER
++            scaleType = ImageView.ScaleType.FIT_CENTER
++            setPadding(dp(14), dp(5), dp(14), dp(5)) // 图形约57x57px，后层露出
 +            contentDescription = "常用语"
-+            setOnClickListener { windowManager.attachWindow(ClipboardWindow(di)) }
++            setOnClickListener { windowManager.attachWindow(ClipboardWindow(di, 1)) }
 +        }
++
++    // 底栏中间滑动光标区：左右滑动移动光标（照她原输入法底栏中间手势）。
++    // 淡淡的左右小箭头提示，不抢眼；每滑约 14dp 移一格。
++    private val cursorSlideView =
++        object : View(service) {
++            private var lastX = 0f
++            private var acc = 0f
++            // MIUI 全面屏底栏中间是空白手势区，无任何图案（用户明确不要图案）
++            override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
++                when (event.actionMasked) {
++                    android.view.MotionEvent.ACTION_DOWN -> {
++                        lastX = event.x; acc = 0f
++                        parent?.requestDisallowInterceptTouchEvent(true)
++                        return true
++                    }
++                    android.view.MotionEvent.ACTION_MOVE -> {
++                        acc += event.x - lastX
++                        lastX = event.x
++                        // 每滑约 12dp 移一格并轻震一下，手上有数（底栏无图案，靠震动计数）
++                        val step = dp(12).toFloat()
++                        while (acc >= step) {
++                            acc -= step
++                            service.sendDownUpKeyEvent(android.view.KeyEvent.KEYCODE_DPAD_RIGHT)
++                            performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
++                        }
++                        while (acc <= -step) {
++                            acc += step
++                            service.sendDownUpKeyEvent(android.view.KeyEvent.KEYCODE_DPAD_LEFT)
++                            performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
++                        }
++                        return true
++                    }
++                    android.view.MotionEvent.ACTION_UP,
++                    android.view.MotionEvent.ACTION_CANCEL -> return true
++                }
++                return super.onTouchEvent(event)
++            }
++        }.apply { contentDescription = "滑动移动光标" }
 +
      private val bottomPaddingSpace =
 -        view(::View) {
@@ -2338,14 +2897,24 @@ index 92ea752..8a543e8 100644
 +                bottomLeftButton,
 +                FrameLayout.LayoutParams(dp(56), dp(42)).apply {
 +                    gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL
-+                    marginStart = dp(16)
++                    marginStart = 0
++                },
++            )
++            addView(
++                cursorSlideView,
++                FrameLayout.LayoutParams(
++                    FrameLayout.LayoutParams.MATCH_PARENT, dp(42),
++                ).apply {
++                    gravity = android.view.Gravity.CENTER
++                    marginStart = dp(56)
++                    marginEnd = dp(56)
 +                },
 +            )
 +            addView(
 +                bottomRightButton,
 +                FrameLayout.LayoutParams(dp(56), dp(42)).apply {
 +                    gravity = android.view.Gravity.END or android.view.Gravity.CENTER_VERTICAL
-+                    marginEnd = dp(16)
++                    marginEnd = 0
 +                },
 +            )
          }
@@ -2366,7 +2935,16 @@ index 92ea752..8a543e8 100644
      private val updateWindowViewHeightJob: Job
  
      override val di = DI {
-@@ -173,6 +229,7 @@ class InputView(
+@@ -140,7 +246,7 @@ class InputView(
+         get() {
+             val value =
+                 if (context.isLandscapeMode()) keyboardSidePaddingLandscape else keyboardSidePadding
+-            return dp(value)
++            return kotlin.math.round(dp(value)).toInt()
+         }
+ 
+     private var lastAppearanceState = Triple(false, false, false)
+@@ -173,6 +279,7 @@ class InputView(
          inputBar.refreshColors()
          preedit.refreshColors()
          windowManager.refreshColors()
@@ -2374,7 +2952,19 @@ index 92ea752..8a543e8 100644
      }
  
      init {
-@@ -196,10 +253,17 @@ class InputView(
+@@ -180,6 +287,11 @@ class InputView(
+         val receivers: List<InputBroadcastReceiver> by allInstances()
+         receivers.forEach { broadcaster.addReceiver(it) }
+ 
++        // 符号页（sym_mi_*）整块网格占满键盘区，工具栏行藏掉（照她截图：符号页无工具栏、格高129px）
++        keyboardWindow.onAttachKeyboard = { id ->
++            inputBar.view.visibility =
++                if (id.startsWith("sym_mi_")) View.GONE else View.VISIBLE
++        }
+         windowManager.cacheResidentWindow(keyboardWindow, createView = true)
+         windowManager.cacheResidentWindow(liquidWindow)
+         // show KeyboardWindow by default
+@@ -196,10 +308,17 @@ class InputView(
                          centerInParent()
                      },
                  )
@@ -2393,7 +2983,30 @@ index 92ea752..8a543e8 100644
                          centerHorizontally()
                      },
                  )
-@@ -273,8 +337,9 @@ class InputView(
+@@ -247,13 +366,18 @@ class InputView(
+ 
+         updateKeyboardSize()
+ 
+-        add(
++        // 拼音行塞进候选栏顶部14dp：容器固定高，组字时键盘不跳高、拼音不裁。
++        (keyboardView as ViewGroup).addView(
+             preedit.ui.root,
+-            lParams(wrapContent, wrapContent) {
+-                above(keyboardView)
+-                startOfParent()
++            ConstraintLayout.LayoutParams(
++                ConstraintLayout.LayoutParams.MATCH_PARENT, dp(14),
++            ).apply {
++                topToTop = ConstraintLayout.LayoutParams.PARENT_ID
++                startToStart = ConstraintLayout.LayoutParams.PARENT_ID
++                endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
+             },
+         )
++        preedit.ui.root.bringToFront()
+ 
+         add(
+             keyboardView,
+@@ -273,8 +397,9 @@ class InputView(
  
      private fun updateKeyboardSize() {
          bottomPaddingSpace.updateLayoutParams {
@@ -2404,13 +3017,28 @@ index 92ea752..8a543e8 100644
          val sidePadding = keyboardSidePaddingPx
          val unset = LayoutParams.UNSET
          if (sidePadding == 0) {
-@@ -314,6 +379,67 @@ class InputView(
+@@ -303,8 +428,9 @@ class InputView(
+                 endToStartOf(rightPaddingSpace)
+             }
+         }
+-        preedit.ui.root.setPadding(sidePadding, 0, sidePadding, 0)
+-        inputBar.view.setPadding(sidePadding, 0, sidePadding, 0)
++        // 工具栏/候选栏边距固定20dp（图标中心109/812），不随键盘边距17.1dp走
++        preedit.ui.root.setPadding(dp(24), 0, dp(20), 0)
++        inputBar.view.setPadding(dp(20), 0, dp(20), 0)
+     }
+ 
+     override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
+@@ -314,6 +440,87 @@ class InputView(
          return insets
      }
  
 +    fun switchKeyboard(id: String) {
 +        windowManager.attachWindow(KeyboardWindow)
 +        keyboardWindow.switchKeyboard(id)
++        // 符号/数字/编辑等页不残留组字拼音行，回主键盘恢复
++        preedit.ui.root.visibility =
++            if (id == "default" && preedit.ui.visible) View.VISIBLE else View.GONE
 +    }
 +
 +    fun showClipboard(tab: Int) {
@@ -2449,6 +3077,15 @@ index 92ea752..8a543e8 100644
 +            },
 +        )
 +        view.bringToFront()
++        // 面板打开时藏组字拼音行（不清除组字），面板移除后恢复
++        preedit.ui.root.visibility = View.GONE
++        view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
++            override fun onViewAttachedToWindow(v: View) {}
++            override fun onViewDetachedFromWindow(v: View) {
++                if (preedit.ui.visible) preedit.ui.root.visibility = View.VISIBLE
++                v.removeOnAttachStateChangeListener(this)
++            }
++        })
 +    }
 +
 +    /** 语音面板只占键盘区：盖住工具栏+按键区，底部左右图标栏保留。 */
@@ -2467,12 +3104,20 @@ index 92ea752..8a543e8 100644
 +            },
 +        )
 +        view.bringToFront()
++        preedit.ui.root.visibility = View.GONE
++        view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
++            override fun onViewAttachedToWindow(v: View) {}
++            override fun onViewDetachedFromWindow(v: View) {
++                if (preedit.ui.visible) preedit.ui.root.visibility = View.VISIBLE
++                v.removeOnAttachStateChangeListener(this)
++            }
++        })
 +    }
 +
      fun startInput(
          info: EditorInfo,
          restarting: Boolean = false,
-@@ -329,6 +455,8 @@ class InputView(
+@@ -329,6 +536,8 @@ class InputView(
          enterKeyDisplay.updateLabelOnEditorInfo(info)
      }
  
@@ -2482,7 +3127,7 @@ index 92ea752..8a543e8 100644
          when (it) {
              is RimeMessage.SchemaMessage -> {
 diff --git a/app/src/main/java/com/osfans/trime/ime/core/TrimeInputMethodService.kt b/app/src/main/java/com/osfans/trime/ime/core/TrimeInputMethodService.kt
-index d2e71bf..3fa7db9 100644
+index d2e71bf..d7695b8 100644
 --- a/app/src/main/java/com/osfans/trime/ime/core/TrimeInputMethodService.kt
 +++ b/app/src/main/java/com/osfans/trime/ime/core/TrimeInputMethodService.kt
 @@ -50,6 +50,8 @@ import com.osfans.trime.data.theme.ThemeScope
@@ -2494,7 +3139,21 @@ index d2e71bf..3fa7db9 100644
  import com.osfans.trime.util.any
  import com.osfans.trime.util.findSectionFrom
  import com.osfans.trime.util.forceShowSelf
-@@ -202,6 +204,9 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
+@@ -67,6 +69,13 @@ import timber.log.Timber
+ 
+ /** [輸入法][InputMethodService]主程序  */
+ 
++// 成对符号：左 -> 右（引号走 Rime punctuator 的 pair，不在这里重复）
++private val PAIR_OPEN = mapOf(
++    "(" to ")", "（" to "）", "[" to "]", "【" to "】", "{" to "}",
++    "《" to "》", "〈" to "〉", "「" to "」", "『" to "』", "〔" to "〕",
++)
++private val PAIR_CLOSE = PAIR_OPEN.values.toSet()
++
+ open class TrimeInputMethodService : LifecycleInputMethodService() {
+     private lateinit var rime: RimeSession
+     private val jobs = Channel<Job>(capacity = Channel.UNLIMITED)
+@@ -202,6 +211,9 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
                  ColorManager.addOnChangedListener(onColorChangeListener)
              }
          }
@@ -2504,7 +3163,7 @@ index d2e71bf..3fa7db9 100644
          InputFeedbackManager.init(this)
          registerReceiver()
          super.onCreate()
-@@ -225,6 +230,23 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
+@@ -225,6 +237,23 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
  
              is RimeMessage.KeyMessage ->
                  it.data.let msg@{
@@ -2528,7 +3187,7 @@ index d2e71bf..3fa7db9 100644
                      if (it.isVirtual) {
                          when (it.value.value) {
                              RimeKeyMapping.RimeKey_Return ->
-@@ -301,6 +323,47 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
+@@ -301,6 +330,55 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
          }
      }
  
@@ -2569,6 +3228,14 @@ index d2e71bf..3fa7db9 100644
 +        }
 +    }
 +
++    /** 异步读一个 Rime 选项的真值（面板开关状态用，不自己记假状态）。 */
++    fun getRimeOption(name: String, onDone: (Boolean) -> Unit) {
++        rime.launchOnReady { api ->
++            val v = api.getRuntimeOption(name)
++            lifecycleScope.launch { onDone(v) }
++        }
++    }
++
 +    fun setRimeOption(name: String, value: Boolean) {
 +        rime.launchOnReady { api -> api.setRuntimeOption(name, value) }
 +    }
@@ -2576,7 +3243,7 @@ index d2e71bf..3fa7db9 100644
      private fun replaceInputView(scope: ThemeScope): InputView {
          val newInputView = InputView(this, rime, scope)
          setInputView(newInputView)
-@@ -345,6 +408,7 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
+@@ -345,6 +423,7 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
      }
  
      private fun handleReturnKey() {
@@ -2584,27 +3251,75 @@ index d2e71bf..3fa7db9 100644
          val info = currentInputEditorInfo
          val action = EditorEnterAction.resolve(info.inputType, info.imeOptions, info.actionId, info.actionLabel)
          if (action == null) {
-@@ -591,6 +655,12 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
+@@ -591,6 +670,13 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
  
      override fun onFinishInputView(finishingInput: Boolean) {
          Timber.d("onFinishInputView: finishingInput=$finishingInput")
 +        // 所有自绘面板统一收尾：不留悬空 overlay，下次打开不误判已显示，
 +        // 语音录音取消且不上屏，翻译迟到结果凭代次作废。
 +        com.osfans.trime.util.MenuPanel.dismiss()
++        com.osfans.trime.util.MyPage.dismiss()
 +        com.osfans.trime.util.KeyboardSelectPanel.dismiss()
 +        com.osfans.trime.util.TranslateBar.dismiss()
 +        com.osfans.trime.util.VoiceInput.dismissForFinish()
          decorLocationUpdated = false
          inputView?.dismissCandidateActionMenu()
          candidatesView?.dismissCandidateActionMenu()
-@@ -607,6 +677,7 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
+@@ -606,17 +692,48 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
+         InputFeedbackManager.finishInput()
      }
  
-     fun commitText(text: String) {
+-    fun commitText(text: String) {
++    fun commitText(text: String, countStats: Boolean = true) {
 +        if (com.osfans.trime.util.TranslateBar.capture(text)) return
          val ic = currentInputConnection ?: return
  
-         // when composing text equals commit content, finish composing text as-is
+-        // when composing text equals commit content, finish composing text as-is
+-        if (composingText.isNotEmpty() && composingText == text) {
+-            ic.finishComposingText()
+-        } else {
+-            ic.commitText(text, 1)
++        // 成对符号自动匹配（搜狗/讯飞都有）：打左括号带出右括号、光标停中间；
++        // 紧接着打右括号时跳过已有的那个，不叠出两个。
++        val pairClose = PAIR_OPEN[text]
++        val skipClose = text in PAIR_CLOSE &&
++            ic.getTextAfterCursor(1, 0)?.toString() == text
++        when {
++            skipClose -> ic.sendKeyEvent(
++                android.view.KeyEvent(
++                    android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
++                ),
++            ).also {
++                ic.sendKeyEvent(
++                    android.view.KeyEvent(
++                        android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
++                    ),
++                )
++            }
++            pairClose != null && composingText.isEmpty() -> {
++                ic.commitText(text + pairClose, 1)
++                ic.sendKeyEvent(
++                    android.view.KeyEvent(
++                        android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_DPAD_LEFT,
++                    ),
++                )
++                ic.sendKeyEvent(
++                    android.view.KeyEvent(
++                        android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_DPAD_LEFT,
++                    ),
++                )
++            }
++            composingText.isNotEmpty() && composingText == text -> ic.finishComposingText()
++            else -> ic.commitText(text, 1)
+         }
+         lastCommittedText = text
+         composingText = ""
++        // 输入统计：上屏计数（打字/候选/符号/表情/语音/翻译上屏都走这里；
++        // 剪贴板粘贴 countStats=false，不算打出来的字）
++        if (countStats && !skipClose) com.osfans.trime.util.InputStats.record(this, text)
+         InputFeedbackManager.textCommitSpeak(text)
+     }
+ 
 diff --git a/app/src/main/java/com/osfans/trime/ime/keyboard/CommonKeyboardActionListener.kt b/app/src/main/java/com/osfans/trime/ime/keyboard/CommonKeyboardActionListener.kt
 index 3c9271c..1769bfe 100644
 --- a/app/src/main/java/com/osfans/trime/ime/keyboard/CommonKeyboardActionListener.kt
@@ -2642,8 +3357,23 @@ index 3c9271c..1769bfe 100644
                      "clipboard_window" -> handleClipboardWindow(arg)
                      "set_color_scheme" -> handleColorScheme(arg)
                      "set_theme" -> handleTheme(arg)
+diff --git a/app/src/main/java/com/osfans/trime/ime/keyboard/KeyAction.kt b/app/src/main/java/com/osfans/trime/ime/keyboard/KeyAction.kt
+index aa388b5..cc29f62 100644
+--- a/app/src/main/java/com/osfans/trime/ime/keyboard/KeyAction.kt
++++ b/app/src/main/java/com/osfans/trime/ime/keyboard/KeyAction.kt
+@@ -134,7 +134,9 @@ class KeyAction(
+     fun getLabel(keyboard: Keyboard): String {
+         ensureLabels()
+         if (states.isNotEmpty() && toggle.isNotEmpty()) {
+-            return states[if (rime.run { getRuntimeOption(toggle) }) 1 else 0]
++            // 英文键盘本身就是英文态：option 还没同步回来时也先英黑中灰，不停在中黑。
++            val on = rime.run { getRuntimeOption(toggle) } || (toggle == "ascii_mode" && keyboard.asciiMode)
++            return states[if (on) 1 else 0]
+         }
+         if (keyboard.isOnlyShiftOn) {
+             val asciiMode = rime.run { statusCached }.isAsciiMode
 diff --git a/app/src/main/java/com/osfans/trime/ime/keyboard/KeyView.kt b/app/src/main/java/com/osfans/trime/ime/keyboard/KeyView.kt
-index 8ec02b3..8387c26 100644
+index 8ec02b3..5d074b1 100644
 --- a/app/src/main/java/com/osfans/trime/ime/keyboard/KeyView.kt
 +++ b/app/src/main/java/com/osfans/trime/ime/keyboard/KeyView.kt
 @@ -7,15 +7,19 @@ package com.osfans.trime.ime.keyboard
@@ -2695,7 +3425,60 @@ index 8ec02b3..8387c26 100644
              deletedTextBuffer.clear()
              setPressedState(false)
              dismissPopupPreview()
-@@ -311,7 +324,14 @@ class KeyView(
+@@ -290,7 +303,52 @@ class KeyView(
+         }
+     }
+ 
++    /**
++     * 符号页网格格子：整块白底+1px细线分隔，只有网格四外角圆角
++     * （照她截图量：格172x129px、分隔线1px #EEE、整块外角约14px）。
++     * 主题每行 = 左空列+4格，顶部另有一行留白；index 只数可点键，格子为 0..19。
++     */
++    private fun drawSymbolCell(canvas: Canvas, k: Key): Boolean {
++        if (!keyboard.keyboardId.startsWith("sym_mi_")) return false
++        val idx = k.index
++        if (idx !in 0..19) return true // 左空列/留白不画底
++        val scope = runCatching {
++            com.osfans.trime.data.theme.ColorManager.currentScope()
++        }.getOrNull()
++        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
++            color = when {
++                k.isPressed -> scope?.colors?.hilitedKeyBackColor ?: 0xFFDDE2E8.toInt()
++                else -> scope?.colors?.keyBackColor ?: 0xFFFFFFFF.toInt()
++            }
++        }
++        val r = dp(6f).toFloat()
++        val radii = FloatArray(8)
++        when (idx) {
++            0 -> { radii[0] = r; radii[1] = r } // 左上
++            3 -> { radii[2] = r; radii[3] = r } // 右上
++            16 -> { radii[6] = r; radii[7] = r } // 左下
++            19 -> { radii[4] = r; radii[5] = r } // 右下
++        }
++        val path = Path().apply {
++            addRoundRect(RectF(0f, 0f, width.toFloat(), height.toFloat()), radii, Path.Direction.CW)
++        }
++        canvas.drawPath(path, fill)
++        // 右/下细线（最右列/最下行不画，贴整块边缘）
++        val line = Paint().apply {
++            color = scope?.colors?.candidateSeparatorColor ?: 0xFFEEEEEE.toInt()
++            strokeWidth = 1f
++        }
++        if (idx % 4 != 3) {
++            canvas.drawLine(width - 0.5f, 0f, width - 0.5f, height.toFloat(), line)
++        }
++        if (idx < 16) {
++            canvas.drawLine(0f, height - 0.5f, width.toFloat(), height - 0.5f, line)
++        }
++        return true
++    }
++
+     private fun drawBackground(canvas: Canvas, k: Key) {
++        if (drawSymbolCell(canvas, k)) return
+         val bg = k.getBackgroundDrawable() ?: return
+ 
+         if (bg is GradientDrawable) {
+@@ -311,7 +369,14 @@ class KeyView(
          val textColor = key.getTextColor()
          val textSize = sp(key.keyTextSize.takeIf { it > 0 } ?: if (label.length > 1 && !label.isIconFont) keyboardView.keyLongTextSize else keyboardView.keyTextSize)
  
@@ -2711,7 +3494,7 @@ index 8ec02b3..8387c26 100644
              drawIcon(canvas, label, textSize.toInt(), textColor, key.keyTextOffsetX, key.keyTextOffsetY)
          } else {
              textPaint.apply {
-@@ -330,6 +350,129 @@ class KeyView(
+@@ -330,6 +395,166 @@ class KeyView(
          }
      }
  
@@ -2724,29 +3507,52 @@ index 8ec02b3..8387c26 100644
 +    /** 24 单位画布矢量图标，居中绘制；返回 false 表示不是矢量图标、走图片。 */
 +    private fun drawVectorIcon(canvas: Canvas, path: String, color: Int): Boolean {
 +        val name = path.substringAfterLast('/').removeSuffix(".png")
-+        if (name == "zhongying") {
-+            // 中/英切换键：代码画字，深色下不发黑（原 PNG 是黑字）
-+            val cx = (width - paddingLeft - paddingRight) / 2f + paddingLeft
-+            val cy = (height - paddingTop - paddingBottom) / 2f + paddingTop
++        if (name in setOf("zhongying", "zhong", "ying")) {
++            // 中/英顺序固定，只换黑灰：中文态中黑英灰，英文态英黑中灰。
++            // 副字小一号并上移（上标感），斜杠灰。
++            val cx = width / 2f
++            val cy = height / 2f
++            val english = name == "ying"
++            val grey = runCatching {
++                com.osfans.trime.data.theme.ColorManager.currentScope()?.colors?.keySymbolColor
++            }.getOrNull() ?: key.getSymbolColor()
 +            textPaint.typeface = theme.fonts.key
-+            textPaint.color = color
-+            textPaint.textSize = sp(17f)
++            textPaint.textAlign = Paint.Align.LEFT
++            textPaint.textSize = sp(16f)
++            val zhongW = textPaint.measureText("中")
++            val yingW = textPaint.measureText("英")
 +            var fm = textPaint.fontMetrics
-+            canvas.drawText("中", cx - dp(7f), cy - (fm.ascent + fm.descent) / 2f, textPaint)
-+            textPaint.color = key.getSymbolColor()
++            val mainY = cy - (fm.ascent + fm.descent) / 2f
 +            textPaint.textSize = sp(11f)
++            val slashW = textPaint.measureText("/")
++            val totalW = zhongW + slashW + yingW
++            var x = cx - totalW / 2f
++            // 中
++            textPaint.textSize = sp(16f)
++            textPaint.color = if (english) grey else color
++            canvas.drawText("中", x, mainY, textPaint); x += zhongW
++            // 斜杠（副字档，上移）
++            textPaint.textSize = sp(11f)
++            textPaint.color = grey
 +            fm = textPaint.fontMetrics
-+            canvas.drawText("/英", cx + dp(9f), cy - (fm.ascent + fm.descent) / 2f + dp(3f), textPaint)
++            val subY = cy - (fm.ascent + fm.descent) / 2f - dp(4f)
++            canvas.drawText("/", x, subY, textPaint); x += slashW
++            // 英
++            textPaint.textSize = sp(16f)
++            textPaint.color = if (english) color else grey
++            canvas.drawText("英", x, mainY, textPaint)
++            textPaint.textAlign = Paint.Align.CENTER
 +            return true
 +        }
-+        if (name !in setOf("shift", "backspace", "enter", "mic")) return false
++        if (name !in setOf("shift", "backspace", "enter", "mic", "spacebar")) return false
 +        val cx = (width - paddingLeft - paddingRight) / 2f + paddingLeft
 +        val cy = (height - paddingTop - paddingBottom) / 2f + paddingTop
 +        // 字形尺寸照原 PNG 在截图里的大小（dp）：shift 约 23 宽，退格 27， 回车 25，麦克风 24
 +        val sizeDp = when (name) {
-+            "backspace" -> 27f
-+            "enter" -> 25f
-+            "mic" -> 24f
++            "backspace" -> 26f
++            "enter" -> 22f
++            "mic" -> 29f
++            "spacebar" -> 32f // 数字键盘空格括号宽约74px
 +            else -> 23f
 +        }
 +        val scale = dp(sizeDp) / 24f
@@ -2754,7 +3560,7 @@ index 8ec02b3..8387c26 100644
 +        canvas.translate(cx - 12f * scale, cy - 12f * scale)
 +        canvas.scale(scale, scale)
 +        vectorPaint.color = color
-+        vectorPaint.strokeWidth = 1.9f
++        vectorPaint.strokeWidth = 1.55f
 +        when (name) {
 +            "shift" -> {
 +                val p = Path()
@@ -2765,30 +3571,44 @@ index 8ec02b3..8387c26 100644
 +            }
 +            "backspace" -> {
 +                val p = Path()
-+                p.moveTo(8.5f, 5f); p.lineTo(20.5f, 5f); p.lineTo(20.5f, 19f)
-+                p.lineTo(8.5f, 19f); p.lineTo(3f, 12f); p.close()
++                p.moveTo(8f, 6f); p.lineTo(21f, 6f); p.lineTo(21f, 18f)
++                p.lineTo(8f, 18f); p.lineTo(2.5f, 12f); p.close()
 +                canvas.drawPath(p, vectorPaint)
-+                canvas.drawLine(11.5f, 9.5f, 16.5f, 14.5f, vectorPaint)
-+                canvas.drawLine(16.5f, 9.5f, 11.5f, 14.5f, vectorPaint)
++                canvas.drawLine(11.5f, 9.8f, 16.5f, 14.2f, vectorPaint)
++                canvas.drawLine(16.5f, 9.8f, 11.5f, 14.2f, vectorPaint)
 +            }
 +            "enter" -> {
 +                val p = Path()
-+                p.moveTo(20f, 6f); p.lineTo(20f, 14.5f); p.lineTo(6f, 14.5f)
++                p.moveTo(20f, 9f); p.lineTo(20f, 14.5f); p.lineTo(6f, 14.5f)
 +                canvas.drawPath(p, vectorPaint)
 +                val head = Path()
-+                head.moveTo(10.5f, 10f); head.lineTo(5.5f, 14.5f); head.lineTo(10.5f, 19f)
++                head.moveTo(10f, 10.5f); head.lineTo(5.5f, 14.5f); head.lineTo(10f, 18.5f)
 +                canvas.drawPath(head, vectorPaint)
 +            }
++            "spacebar" -> {
++                // 数字键盘空格：宽括号 ⎵（原图宽74px、高13px、线约3px）
++                vectorPaint.strokeWidth = 1.1f
++                val p = Path()
++                p.moveTo(1.5f, 9f); p.lineTo(1.5f, 14.5f)
++                p.quadTo(1.5f, 16f, 3f, 16f); p.lineTo(21f, 16f)
++                p.quadTo(22.5f, 16f, 22.5f, 14.5f); p.lineTo(22.5f, 9f)
++                canvas.drawPath(p, vectorPaint)
++            }
 +            "mic" -> {
-+                // 麦克风本体灰一档（符号色），底线用键字色，照原图
++                // 麦克风本体小一号、浅灰；下方是空格括号底线（黑、两端上翘），照原图
 +                vectorPaint.color = key.getSymbolColor()
-+                vectorPaint.strokeWidth = 1.7f
-+                canvas.drawRoundRect(RectF(9.2f, 3f, 14.8f, 13.5f), 2.8f, 2.8f, vectorPaint)
-+                canvas.drawArc(RectF(6.2f, 7f, 17.8f, 17.5f), 0f, 180f, false, vectorPaint)
-+                canvas.drawLine(12f, 17.5f, 12f, 20f, vectorPaint)
++                vectorPaint.strokeWidth = 1.5f
++                canvas.drawRoundRect(RectF(9.8f, 2.5f, 14.2f, 11f), 2.2f, 2.2f, vectorPaint)
++                canvas.drawArc(RectF(7.4f, 6f, 16.6f, 15f), 0f, 180f, false, vectorPaint)
++                canvas.drawLine(12f, 15f, 12f, 17f, vectorPaint)
 +                vectorPaint.color = color
-+                vectorPaint.strokeWidth = 2.1f
-+                canvas.drawLine(4.5f, 21.5f, 19.5f, 21.5f, vectorPaint)
++                vectorPaint.strokeWidth = 1.5f
++                val p = Path()
++                // 括号总宽68px：24dp画布里占满宽（23/24*29dp≈65px，含线宽约68）
++                p.moveTo(0.5f, 18.5f); p.lineTo(0.5f, 21f)
++                p.quadTo(0.5f, 22.2f, 1.7f, 22.2f); p.lineTo(22.3f, 22.2f)
++                p.quadTo(23.5f, 22.2f, 23.5f, 21f); p.lineTo(23.5f, 18.5f)
++                canvas.drawPath(p, vectorPaint)
 +            }
 +        }
 +        canvas.restore()
@@ -2841,23 +3661,77 @@ index 8ec02b3..8387c26 100644
      private fun drawIcon(
          canvas: Canvas,
          iconName: String,
+diff --git a/app/src/main/java/com/osfans/trime/ime/keyboard/Keyboard.kt b/app/src/main/java/com/osfans/trime/ime/keyboard/Keyboard.kt
+index 0db3fa5..0513456 100644
+--- a/app/src/main/java/com/osfans/trime/ime/keyboard/Keyboard.kt
++++ b/app/src/main/java/com/osfans/trime/ime/keyboard/Keyboard.kt
+@@ -28,7 +28,7 @@ class Keyboard(
+ 
+     /** 按鍵默認水平間距  */
+     internal val horizontalGap: Int =
+-        resolvePositive(selfConfig?.horizontalGap, theme.style.horizontalGap) { context.dp(it) }
++        resolvePositive(selfConfig?.horizontalGap, theme.style.horizontalGap) { kotlin.math.round(context.dp(it)).toInt() }
+ 
+     /** 默認鍵寬  */
+     private val keyWidth: Int = (allowedWidth * theme.style.keyWidth / 100).toInt()
+@@ -39,7 +39,7 @@ class Keyboard(
+ 
+     /** 默認行距  */
+     internal val verticalGap: Int =
+-        resolvePositive(selfConfig?.verticalGap, theme.style.verticalGap) { context.dp(it) }
++        resolvePositive(selfConfig?.verticalGap, theme.style.verticalGap) { kotlin.math.round(context.dp(it)).toInt() }
+ 
+     /** 默認按鍵圓角半徑  */
+     val roundCorner: Float =
+@@ -97,6 +97,9 @@ class Keyboard(
+ 
+     private val proximityThreshold: Int =
+         (keyWidth * SEARCH_DISTANCE).pow(2).toInt() // Square it for comparison
++    /** 当前键盘 id（KeyboardWindow 挂载时写入，符号网格等特殊绘制靠它识别）。 */
++    var keyboardId: String = ""
++
+     val isLock = selfConfig?.lock ?: false // 切換程序時記憶鍵盤
+     val asciiKeyboard: String? = selfConfig?.asciiKeyboard // 英文鍵盤
+ 
+diff --git a/app/src/main/java/com/osfans/trime/ime/keyboard/KeyboardResolve.kt b/app/src/main/java/com/osfans/trime/ime/keyboard/KeyboardResolve.kt
+index d4c4f9f..c48982c 100644
+--- a/app/src/main/java/com/osfans/trime/ime/keyboard/KeyboardResolve.kt
++++ b/app/src/main/java/com/osfans/trime/ime/keyboard/KeyboardResolve.kt
+@@ -19,6 +19,13 @@ internal fun resolvePositive(
+     unit: (Int) -> Int = { it },
+ ): Int = if (config != null && config > 0) unit(config) else unit(style)
+ 
++/** Float overload: gaps/padding need sub-dp precision (8px gap = 3.4dp). */
++internal fun resolvePositive(
++    config: Float?,
++    style: Float,
++    unit: (Float) -> Int,
++): Int = if (config != null && config > 0f) unit(config) else unit(style)
++
+ /**
+  * Convention B: non-negative-wins for corners and borders. The config uses -1
+  * as the "absent" sentinel, while 0 is a legal value that overrides the style.
 diff --git a/app/src/main/java/com/osfans/trime/ime/keyboard/KeyboardWindow.kt b/app/src/main/java/com/osfans/trime/ime/keyboard/KeyboardWindow.kt
-index 69cc596..e911b25 100644
+index 69cc596..1358b25 100644
 --- a/app/src/main/java/com/osfans/trime/ime/keyboard/KeyboardWindow.kt
 +++ b/app/src/main/java/com/osfans/trime/ime/keyboard/KeyboardWindow.kt
-@@ -25,6 +25,7 @@ import com.osfans.trime.ime.keyboard.KeyboardPrefs.isLandscapeMode
+@@ -25,6 +25,8 @@ import com.osfans.trime.ime.keyboard.KeyboardPrefs.isLandscapeMode
  import com.osfans.trime.ime.popup.PopupDelegate
  import com.osfans.trime.ime.window.BoardWindow
  import com.osfans.trime.ime.window.ResidentWindow
++import com.osfans.trime.util.createNumberSideBar
 +import com.osfans.trime.util.createSymbolSideBar
  import com.osfans.trime.util.isLandscape
  import kotlinx.coroutines.channels.BufferOverflow
  import kotlinx.coroutines.flow.MutableSharedFlow
-@@ -70,9 +71,15 @@ class KeyboardWindow(di: DI) :
+@@ -70,9 +72,18 @@ class KeyboardWindow(di: DI) :
      val currentKeyboardHeight = _currentKeyboardHeight.asSharedFlow()
  
      private lateinit var keyboardView: FrameLayout
 +    private var symbolSideBar: android.view.View? = null
++
++    /** 键盘切换回调（InputView 据此藏/显工具栏：符号页整块网格占满，不留工具栏行）。 */
++    var onAttachKeyboard: ((String) -> Unit)? = null
  
      companion object : ResidentWindow.Key {
          lateinit var currentKeyboard: Keyboard
@@ -2869,7 +3743,16 @@ index 69cc596..e911b25 100644
      }
  
      override val key: ResidentWindow.Key
-@@ -164,6 +171,7 @@ class KeyboardWindow(di: DI) :
+@@ -148,7 +159,7 @@ class KeyboardWindow(di: DI) :
+             size.x
+         }
+ 
+-        val width = safeWidth - 2 * context.dp(padding)
++        val width = safeWidth - 2 * kotlin.math.round(context.dp(padding)).toInt()
+         allowedWidth = width
+         return width
+     }
+@@ -164,6 +175,7 @@ class KeyboardWindow(di: DI) :
  
      private fun attachKeyboard(target: String) {
          currentKeyboardId = target
@@ -2877,7 +3760,19 @@ index 69cc596..e911b25 100644
          lastKeyboardId = target
  
          val config = selectKeyboardConfig(target)
-@@ -199,6 +207,26 @@ class KeyboardWindow(di: DI) :
+@@ -175,6 +187,11 @@ class KeyboardWindow(di: DI) :
+             keyboard.lastAsciiMode = keyboard.asciiMode
+         }
+ 
++        keyboard.keyboardId = target
++        // 先落 currentKeyboard 再回调：回调里建工具栏会读它，
++        // 晚一步首次 attach 就 UninitializedPropertyAccessException 崩。
++        currentKeyboard = keyboard
++        onAttachKeyboard?.invoke(target)
+         keyboard.also {
+             runBlocking { _currentKeyboardHeight.emit(it.keyboardHeight) }
+             if (it.isLock) lastLockKeyboardId = target
+@@ -199,6 +216,43 @@ class KeyboardWindow(di: DI) :
                  add(it, lParams(matchParent, matchParent))
              }
          }
@@ -2888,23 +3783,40 @@ index 69cc596..e911b25 100644
 +    private fun updateSymbolSideBar(target: String) {
 +        symbolSideBar?.let { keyboardView.removeView(it) }
 +        symbolSideBar = null
++        if (target == "number") {
++            val bar = createNumberSideBar(context) { service.commitText(it) }
++            keyboardView.addView(
++                bar,
++                FrameLayout.LayoutParams(
++                    kotlin.math.round(context.dp(55.4f)).toInt(), // 左列130px，左缘44px
++                    (currentKeyboard?.keyboardHeight ?: 0) * 3 / 4,
++                ).apply { leftMargin = kotlin.math.round(context.dp(1.7f)).toInt() },
++            )
++            symbolSideBar = bar
++            return
++        }
 +        if (!target.startsWith("sym_mi_")) return
-+        val width = (computeAllowedWidth() * 0.15f).toInt()
++        val width = kotlin.math.round(context.dp(55.4f)).toInt() // 左栏130px
 +        val bar = createSymbolSideBar(
 +            context,
 +            target,
 +            onSelect = { switchKeyboard(it) },
 +            onBack = { switchKeyboard(".last_lock") },
 +        )
++        // 侧栏与网格同高同顶：主题顶部留白 14dp，侧栏从留白下开始
++        val topMargin = context.dp(14)
 +        keyboardView.addView(
 +            bar,
-+            FrameLayout.LayoutParams(width, FrameLayout.LayoutParams.MATCH_PARENT),
++            FrameLayout.LayoutParams(
++                width,
++                (currentKeyboard?.keyboardHeight ?: 0) - topMargin,
++            ).apply { this.topMargin = topMargin; leftMargin = kotlin.math.round(context.dp(1.7f)).toInt() },
 +        )
 +        symbolSideBar = bar
      }
  
      private fun smartMatchKeyboard(): String {
-@@ -289,6 +317,7 @@ class KeyboardWindow(di: DI) :
+@@ -289,6 +343,7 @@ class KeyboardWindow(di: DI) :
      /** Repaints the keyboard after a color-scheme switch; keys re-resolve their colors. */
      override fun refreshColors() {
          currentKeyboardView?.invalidateAllKeys()
@@ -2912,6 +3824,332 @@ index 69cc596..e911b25 100644
      }
  
      override fun onEnterKeyLabelUpdate(label: String) {
+@@ -359,11 +414,11 @@ class KeyboardWindow(di: DI) :
+     }
+ 
+     override fun onKeyAppearanceUpdate(composing: Boolean, menu: Boolean, paging: Boolean) {
+-        if (!rime.run { statusCached }.isAsciiMode) {
+-            activeKeyboard?.appearanceStateKeys?.forEach { key ->
+-                currentKeyboardView?.invalidateKeyByIndex(key.index)
+-            }
++        // 英文态也要刷：中/英键的黑灰随 ascii_mode 变，只刷中文态会停在中黑英灰。
++        activeKeyboard?.appearanceStateKeys?.forEach { key ->
++            currentKeyboardView?.invalidateKeyByIndex(key.index)
+         }
++        currentKeyboardView?.invalidateAllKeys()
+     }
+ 
+     override fun onSelectionUpdate(
+diff --git a/app/src/main/java/com/osfans/trime/ime/popup/PopupDelegate.kt b/app/src/main/java/com/osfans/trime/ime/popup/PopupDelegate.kt
+index b56be5d..7abea3f 100644
+--- a/app/src/main/java/com/osfans/trime/ime/popup/PopupDelegate.kt
++++ b/app/src/main/java/com/osfans/trime/ime/popup/PopupDelegate.kt
+@@ -102,7 +102,8 @@ class PopupDelegate(override val di: DI) : DIAware {
+                 lParams(popupWidth, popupHeight) {
+                     // align popup bottom with key border bottom
+                     topMargin = bounds.bottom - popupHeight - popupBottomMargin
+-                    leftMargin = (bounds.left + bounds.right - popupWidth) / 2
++                    leftMargin = ((bounds.left + bounds.right - popupWidth) / 2)
++                        .coerceIn(context.dp(8), (rootBounds.width() - popupWidth - context.dp(8)).coerceAtLeast(context.dp(8)))
+                 },
+             )
+         }
+@@ -138,11 +139,18 @@ class PopupDelegate(override val di: DI) : DIAware {
+     }
+ 
+     private fun showPopupContainer(viewId: Int, ui: PopupContainerUi) {
++        ui.root.measure(
++            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
++            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
++        )
++        val margin = context.dp(8)
++        val maxLeft = (rootBounds.width() - ui.root.measuredWidth - margin).coerceAtLeast(margin)
+         root.apply {
+             add(
+                 ui.root,
+                 lParams {
+-                    leftMargin = ui.triggerBounds.left + ui.offsetX - rootBounds.left
++                    leftMargin = (ui.triggerBounds.left + ui.offsetX - rootBounds.left)
++                        .coerceIn(margin, maxLeft)
+                     topMargin = ui.triggerBounds.top + ui.offsetY - rootBounds.top
+                 },
+             )
+diff --git a/app/src/main/java/com/osfans/trime/ime/popup/PopupEntryUi.kt b/app/src/main/java/com/osfans/trime/ime/popup/PopupEntryUi.kt
+index a82c03e..f267e33 100644
+--- a/app/src/main/java/com/osfans/trime/ime/popup/PopupEntryUi.kt
++++ b/app/src/main/java/com/osfans/trime/ime/popup/PopupEntryUi.kt
+@@ -54,12 +54,13 @@ class PopupEntryUi(
+     private val popupBackground = GradientDrawable().apply {
+         cornerRadius = radius
+         setColor(scope.colors.popupBackColor)
++        setStroke(ctx.dp(1), scope.colors.keySymbolColor)
+     }
+ 
+     override val root = constraintLayout {
+         background = popupBackground
+         outlineProvider = ViewOutlineProvider.BACKGROUND
+-        elevation = dp(2f)
++        elevation = dp(8f)
+         add(
+             textView,
+             lParams(wrapContent, keyHeight) {
+@@ -79,12 +80,16 @@ class PopupEntryUi(
+     /** Re-applies the scheme colors, as pooled popups outlive scheme switches. */
+     fun refreshColors() {
+         popupBackground.setColor(scope.colors.popupBackColor)
++        popupBackground.setStroke(ctx.dp(1), scope.colors.keySymbolColor)
+         textView.setTextColor(scope.colors.popupTextColor)
+         imageView.drawable?.colorFilter =
+             PorterDuffColorFilter(scope.colors.popupTextColor, PorterDuff.Mode.SRC_IN)
+     }
+ 
+     fun setText(text: String) {
++        // 长按出多选气泡时预览被清空：整块藏起来，
++        // 不然空底板比气泡高一截，从气泡下边凸出来压住下面的键。
++        root.isVisible = text.isNotEmpty()
+         if (text.isIconFont) {
+             imageView.setImageDrawable(
+                 IconicsDrawable(ctx, text.toIconName()).apply {
+diff --git a/app/src/main/java/com/osfans/trime/ime/popup/PopupKeyboardUi.kt b/app/src/main/java/com/osfans/trime/ime/popup/PopupKeyboardUi.kt
+index 6e9ed2c..88069c9 100644
+--- a/app/src/main/java/com/osfans/trime/ime/popup/PopupKeyboardUi.kt
++++ b/app/src/main/java/com/osfans/trime/ime/popup/PopupKeyboardUi.kt
+@@ -9,6 +9,7 @@ import android.graphics.PorterDuff
+ import android.graphics.PorterDuffColorFilter
+ import android.graphics.Rect
+ import android.graphics.drawable.GradientDrawable
++import android.graphics.drawable.InsetDrawable
+ import android.view.ViewOutlineProvider
+ import androidx.appcompat.widget.AppCompatImageView
+ import androidx.core.view.isVisible
+@@ -115,12 +116,16 @@ class PopupKeyboardUi(
+     private val inactiveBackground = GradientDrawable().apply {
+         cornerRadius = radius
+         setColor(scope.colors.popupBackColor)
++        // 描边：深色下弹窗与键盘底分得开（阴影靠 elevation）
++        setStroke(ctx.dp(1), scope.colors.keySymbolColor)
+     }
+ 
+-    private val focusBackground = GradientDrawable().apply {
++    private val focusFill = GradientDrawable().apply {
+         cornerRadius = radius
+         setColor(scope.colors.hilitedPopupBackColor)
+     }
++    // 选中格内缩一圈再圆角，像小米版气泡里的小药丸，不整格糊满。
++    private val focusBackground = InsetDrawable(focusFill, ctx.dp(3))
+ 
+     private val rowCount: Int
+     private val columnCount: Int
+@@ -215,7 +220,7 @@ class PopupKeyboardUi(
+     override val root = verticalLayout root@{
+         background = inactiveBackground
+         outlineProvider = ViewOutlineProvider.BACKGROUND
+-        elevation = dp(2f)
++        elevation = dp(8f)
+         // add rows in reverse order, because newly added view shows at bottom
+         for (i in rowCount - 1 downTo 0) {
+             val order = keyOrders[i]
+@@ -258,7 +263,8 @@ class PopupKeyboardUi(
+ 
+     override fun refreshColors() {
+         inactiveBackground.setColor(scope.colors.popupBackColor)
+-        focusBackground.setColor(scope.colors.hilitedPopupBackColor)
++        inactiveBackground.setStroke(ctx.dp(1), scope.colors.keySymbolColor)
++        focusFill.setColor(scope.colors.hilitedPopupBackColor)
+         keyUis.forEachIndexed { index, _ ->
+             if (index == focusedIndex) markFocus(index) else markInactive(index)
+         }
+diff --git a/app/src/main/java/com/osfans/trime/ime/symbol/LiquidItemUi.kt b/app/src/main/java/com/osfans/trime/ime/symbol/LiquidItemUi.kt
+index 0dc1341..905a07a 100644
+--- a/app/src/main/java/com/osfans/trime/ime/symbol/LiquidItemUi.kt
++++ b/app/src/main/java/com/osfans/trime/ime/symbol/LiquidItemUi.kt
+@@ -32,19 +32,15 @@ class LiquidItemUi(
+         isClickable = false
+         isFocusable = false
+         background = null
+-        textSize = theme.style.keyTextSize
++        textSize = 24f // 表情字形放大（固定栏另设16）
+         typeface = theme.fonts.key
+-        setPaddingDp(8, 4, 8, 4)
++        setPaddingDp(6, 5, 6, 5)
+         setTextColor(scope.colors.keyTextColor)
+     }
+ 
+     private val content = constraintLayout {
+-        background = scope.decorDrawable(
+-            "key_back_color",
+-            "key_border_color",
+-            dp(theme.style.keyBorder),
+-            dp(theme.style.roundCorner),
+-        )
++        background = null // 表情格不套白卡，照常用输入法平铺
++
+         add(
+             mainText,
+             lParams(wrapContent, wrapContent) {
+@@ -54,17 +50,27 @@ class LiquidItemUi(
+     }
+ 
+     override val root = view(::GestureFrame) {
++        minimumHeight = dp(47) // 4行整除网格区(201dp)，底部不露半行
+         add(content, lParams(matchParent, matchParent))
+     }
+ 
++    var asKey: Boolean = false
++        set(value) {
++            field = value
++            if (value) root.minimumHeight = 0 // 固定栏高46dp，不能被行高撑破
++            refreshColors()
++        }
++
+     /** Restyles the item after a scheme switch. */
+     fun refreshColors() {
+         mainText.setTextColor(scope.colors.keyTextColor)
+-        content.background = scope.decorDrawable(
+-            "key_back_color",
+-            "key_border_color",
+-            ctx.dp(theme.style.keyBorder),
+-            ctx.dp(theme.style.roundCorner),
+-        )
++        content.background = if (asKey) {
++            android.graphics.drawable.GradientDrawable().apply {
++                cornerRadius = ctx.dp(8).toFloat()
++                setColor(scope.colors.keyBackColor)
++            }
++        } else {
++            null
++        }
+     }
+ }
+diff --git a/app/src/main/java/com/osfans/trime/ime/symbol/LiquidLayout.kt b/app/src/main/java/com/osfans/trime/ime/symbol/LiquidLayout.kt
+index 3b509ae..57b388e 100644
+--- a/app/src/main/java/com/osfans/trime/ime/symbol/LiquidLayout.kt
++++ b/app/src/main/java/com/osfans/trime/ime/symbol/LiquidLayout.kt
+@@ -60,6 +60,9 @@ class LiquidLayout(
+                         val presetKeyName = fixedKeys[index]
+                         val presetKey = theme.presetKeys[presetKeyName]
+                         val ui = LiquidItemUi(context, scope)
++                        ui.asKey = true
++                        ui.mainText.textSize = if (presetKey?.label in setOf("⌫", "⏎")) 24f else 18f // 图标字形放大
++                        ui.root.setPadding(dp(3), dp(4), dp(3), dp(4))
+                         fixedKeyItems += ui
+                         ui.mainText.text = presetKey?.label ?: ""
+                         ui.root.apply {
+@@ -80,7 +83,9 @@ class LiquidLayout(
+                         btns.forEachIndexed { i, btn ->
+                             add(
+                                 btn,
+-                                lParams(wrapContent, matchConstraints) {
++                                lParams(dp(52), matchConstraints) {
++                                    startOfParent()
++                                    endOfParent()
+                                     if (i == 0) {
+                                         topOfParent()
+                                     } else {
+@@ -104,7 +109,9 @@ class LiquidLayout(
+                         btns.forEachIndexed { i, btn ->
+                             add(
+                                 btn,
+-                                lParams(wrapContent, matchConstraints) {
++                                lParams(0, matchConstraints) {
++                                    topOfParent()
++                                    bottomOfParent()
+                                     if (i == 0) {
+                                         startOfParent()
+                                     } else {
+@@ -127,6 +134,7 @@ class LiquidLayout(
+ 
+     val recyclerView =
+         recyclerView {
++            isVerticalScrollBarEnabled = false
+             val space = dp(theme.liquidKeyboard.marginX.toInt())
+             addItemDecoration(SpacesItemDecoration(space))
+             setPadding(space)
+@@ -143,7 +151,7 @@ class LiquidLayout(
+             LiquidKeyboard.KeyBar.Position.TOP -> {
+                 add(
+                     root,
+-                    lParams {
++                    lParams(matchParent, matchConstraints) {
+                         centerHorizontally()
+                         topToBottomOf(fixedKeyBar)
+                         bottomOfParent()
+@@ -151,7 +159,7 @@ class LiquidLayout(
+                 )
+                 add(
+                     fixedKeyBar,
+-                    lParams(wrapContent, wrapContent) {
++                    lParams(matchParent, dp(52)) {
+                         centerHorizontally()
+                         topOfParent()
+                         bottomToTopOf(root)
+@@ -160,9 +168,11 @@ class LiquidLayout(
+             }
+ 
+             LiquidKeyboard.KeyBar.Position.BOTTOM -> {
++                // root 高度必须 matchConstraints：wrap 时网格占满整高，
++                // 底部固定条（返回/空格/退格/回车）会被挤出屏幕看不见。
+                 add(
+                     root,
+-                    lParams {
++                    lParams(matchParent, matchConstraints) {
+                         centerHorizontally()
+                         topOfParent()
+                         bottomToTopOf(fixedKeyBar)
+@@ -170,7 +180,7 @@ class LiquidLayout(
+                 )
+                 add(
+                     fixedKeyBar,
+-                    lParams(wrapContent, wrapContent) {
++                    lParams(matchParent, dp(52)) {
+                         centerHorizontally()
+                         topToBottomOf(root)
+                         bottomOfParent()
+diff --git a/app/src/main/java/com/osfans/trime/ime/symbol/LiquidTabsUi.kt b/app/src/main/java/com/osfans/trime/ime/symbol/LiquidTabsUi.kt
+index 8e2d5de..c59d123 100644
+--- a/app/src/main/java/com/osfans/trime/ime/symbol/LiquidTabsUi.kt
++++ b/app/src/main/java/com/osfans/trime/ime/symbol/LiquidTabsUi.kt
+@@ -39,7 +39,7 @@ class LiquidTabsUi(
+ 
+         val text =
+             textView {
+-                textSize = theme.style.candidateTextSize
++                textSize = 15f
+                 typeface = theme.fonts.candidate
+                 setTextColor(scope.colors.candidateTextColor)
+             }
+@@ -98,7 +98,10 @@ class LiquidTabsUi(
+                     setText(item!!.label)
+                     setActive(position == selected)
+                     root.run {
+-                        layoutParams = ViewGroup.LayoutParams(wrapContent, matchParent)
++                        // 选中块高64px(27dp)居中，顶部不裁
++                        layoutParams = ViewGroup.MarginLayoutParams(wrapContent, ctx.dp(27)).apply {
++                            topMargin = ctx.dp(13)
++                        }
+                     }
+                 }
+             }
+diff --git a/app/src/main/java/com/osfans/trime/ime/symbol/LiquidWindow.kt b/app/src/main/java/com/osfans/trime/ime/symbol/LiquidWindow.kt
+index e30136a..b2ba347 100644
+--- a/app/src/main/java/com/osfans/trime/ime/symbol/LiquidWindow.kt
++++ b/app/src/main/java/com/osfans/trime/ime/symbol/LiquidWindow.kt
+@@ -116,7 +116,14 @@ class LiquidWindow(di: DI) :
+     }
+ 
+     private fun submitData(data: List<LiquidKeyboard.KeyItem>) {
+-        adapter.submitList(data)
++        // 表情字体兜底：系统表情字体没有的字形（新版表情在旧字体上是豆腐块）
++        // 直接不显示，能显示的手机上照常出现，不删数据。
++        val paint = android.graphics.Paint()
++        val filtered = data.filter { item ->
++            // 单字无字形（豆腐）不显示；多字颜文字/网址保留
++            item.text.codePointCount(0, item.text.length) > 1 || paint.hasGlyph(item.text)
++        }
++        adapter.submitList(filtered)
+     }
+ 
+     private fun triggerSymbolInput(symbol: String) {
 diff --git a/app/src/main/java/com/osfans/trime/ime/window/BoardWindowManager.kt b/app/src/main/java/com/osfans/trime/ime/window/BoardWindowManager.kt
 index 6b1d33c..0abbf6c 100644
 --- a/app/src/main/java/com/osfans/trime/ime/window/BoardWindowManager.kt
@@ -2934,18 +4172,21 @@ index 6b1d33c..0abbf6c 100644
          val newView =
              if (window is ResidentWindow) {
 diff --git a/app/src/main/java/com/osfans/trime/ui/main/MainActivity.kt b/app/src/main/java/com/osfans/trime/ui/main/MainActivity.kt
-index b67148c..46d9c13 100644
+index b67148c..26e7cd5 100644
 --- a/app/src/main/java/com/osfans/trime/ui/main/MainActivity.kt
 +++ b/app/src/main/java/com/osfans/trime/ui/main/MainActivity.kt
-@@ -26,6 +26,7 @@ import androidx.core.view.isVisible
+@@ -26,9 +26,8 @@ import androidx.core.view.isVisible
  import androidx.core.view.updateLayoutParams
  import androidx.navigation.NavController
  import androidx.navigation.NavDestination.Companion.hasRoute
 +import androidx.lifecycle.lifecycleScope
  import androidx.navigation.fragment.NavHostFragment
- import com.hjq.permissions.Permission
- import com.hjq.permissions.XXPermissions
-@@ -39,6 +40,7 @@ import com.osfans.trime.databinding.ActivityMainBinding
+-import com.hjq.permissions.Permission
+-import com.hjq.permissions.XXPermissions
+ import com.osfans.trime.BuildConfig
+ import com.osfans.trime.R
+ import com.osfans.trime.core.data.UserDataManager
+@@ -39,6 +38,7 @@ import com.osfans.trime.databinding.ActivityMainBinding
  import com.osfans.trime.ui.setup.SetupActivity
  import com.osfans.trime.util.item
  import com.osfans.trime.util.parcelable
@@ -2953,7 +4194,17 @@ index b67148c..46d9c13 100644
  import com.osfans.trime.util.startActivity
  import com.osfans.trime.worker.BackgroundSyncWork
  import splitties.views.topPadding
-@@ -145,6 +147,9 @@ class MainActivity : AppCompatActivity() {
+@@ -96,7 +96,8 @@ class MainActivity : AppCompatActivity() {
+         )
+         WindowCompat
+             .getInsetsController(window, window.decorView)
+-            .isAppearanceLightStatusBars = false
++            .isAppearanceLightStatusBars =
++            AppCompatDelegate.getDefaultNightMode() != AppCompatDelegate.MODE_NIGHT_YES
+ 
+         setContentView(binding.root)
+         // always show toolbar back arrow icon
+@@ -145,6 +146,9 @@ class MainActivity : AppCompatActivity() {
          supportActionBar?.setDisplayHomeAsUpEnabled(true)
          processIntent(intent)
          checkNotificationPermission()
@@ -2963,17 +4214,28 @@ index b67148c..46d9c13 100644
      }
  
      override fun onNewIntent(intent: Intent) {
-@@ -159,6 +164,9 @@ class MainActivity : AppCompatActivity() {
+@@ -159,10 +163,20 @@ class MainActivity : AppCompatActivity() {
                  startActivity<SetupActivity>()
              }
  
 +            ACTION_REQUEST_MIC -> {
-+                XXPermissions.with(this).permission(Permission.RECORD_AUDIO).request(null)
++                androidx.core.app.ActivityCompat.requestPermissions(
++                    this,
++                    arrayOf(android.Manifest.permission.RECORD_AUDIO),
++                    1001,
++                )
 +            }
              Intent.ACTION_RUN -> {
                  val route = intent.parcelable<NavigationRoute>(EXTRA_SETTINGS_ROUTE) ?: return
                  navController.popBackStack(NavigationRoute.Main, false)
-@@ -178,6 +186,9 @@ class MainActivity : AppCompatActivity() {
+                 navController.navigate(route)
++                if (intent.getBooleanExtra(EXTRA_CHECK_UPDATE, false)) {
++                    UpdateManager.checkNow(this@MainActivity, lifecycleScope)
++                }
+             }
+         }
+     }
+@@ -178,6 +192,9 @@ class MainActivity : AppCompatActivity() {
              menu.item(R.string.developer) {
                  navController.navigate(NavigationRoute.Developer)
              },
@@ -2983,28 +4245,168 @@ index b67148c..46d9c13 100644
              menu.item(R.string.about) {
                  navController.navigate(NavigationRoute.About)
              },
-@@ -217,6 +228,7 @@ class MainActivity : AppCompatActivity() {
+@@ -204,6 +221,8 @@ class MainActivity : AppCompatActivity() {
+         menu.forEach { item ->
+             // show menu item on demand
+             item.isVisible = false
++            // 图标原图是白色，浅色顶栏上看不见，统一染前景色
++            item.icon?.setTint(ContextCompat.getColor(this, R.color.toolbarForegroundColor))
+         }
+     }
+ 
+@@ -217,7 +236,9 @@ class MainActivity : AppCompatActivity() {
  
      override fun onResume() {
          super.onResume()
+-        if (UserDataManager.isStorageAvailable()) {
 +        UpdateManager.onResume(this)
-         if (UserDataManager.isStorageAvailable()) {
++        // 存储组件没初始化好时别让设置页崩掉，音效晚点再初始化。
++        if (runCatching { UserDataManager.isStorageAvailable() }.getOrDefault(false)) {
              SoundEffectManager.init()
          }
-@@ -252,6 +264,7 @@ class MainActivity : AppCompatActivity() {
+     }
+@@ -233,7 +254,14 @@ class MainActivity : AppCompatActivity() {
+     }
+ 
+     private fun checkNotificationPermission() {
+-        if (XXPermissions.isGranted(this, Permission.POST_NOTIFICATIONS)) {
++        // 用系统 API 查权限：旧三方库的入口引用已不存在的 support 类，
++        // 打开设置页会直接崩（截图测试实测 NoClassDefFoundError）。
++        if (android.os.Build.VERSION.SDK_INT < 33 ||
++            ContextCompat.checkSelfPermission(
++                this,
++                android.Manifest.permission.POST_NOTIFICATIONS,
++            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
++        ) {
+             return
+         } else {
+             AlertDialog
+@@ -242,16 +270,19 @@ class MainActivity : AppCompatActivity() {
+                 .setTitle(R.string.notification_permission_title)
+                 .setMessage(R.string.notification_permission_message)
+                 .setPositiveButton(R.string.grant_permission) { _, _ ->
+-                    XXPermissions
+-                        .with(this)
+-                        .permission(Permission.POST_NOTIFICATIONS)
+-                        .request(null)
++                    androidx.core.app.ActivityCompat.requestPermissions(
++                        this,
++                        arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
++                        1002,
++                    )
+                 }.setNegativeButton(android.R.string.cancel, null)
+                 .show()
+         }
      }
  
      companion object {
 +        const val ACTION_REQUEST_MIC = "${BuildConfig.APPLICATION_ID}.ACTION_REQUEST_MIC"
          const val EXTRA_SETTINGS_ROUTE = "${BuildConfig.APPLICATION_ID}.EXTRA_SETTINGS_ROUTE"
++        const val EXTRA_CHECK_UPDATE = "${BuildConfig.APPLICATION_ID}.EXTRA_CHECK_UPDATE"
      }
  }
+diff --git a/app/src/main/java/com/osfans/trime/ui/main/MainFragment.kt b/app/src/main/java/com/osfans/trime/ui/main/MainFragment.kt
+index 347872e..d02df0b 100644
+--- a/app/src/main/java/com/osfans/trime/ui/main/MainFragment.kt
++++ b/app/src/main/java/com/osfans/trime/ui/main/MainFragment.kt
+@@ -60,6 +60,25 @@ class MainFragment : PaddingPreferenceFragment() {
+                 R.drawable.ic_baseline_snippet_folder_24,
+                 NavigationRoute.Profile,
+             )
++            // 输入统计：今日/累计直接显示，点开看每日报告（只记字数不记内容）
++            val ctx = requireContext()
++            addPreference(
++                "输入统计",
++                "今日 ${"%,d".format(com.osfans.trime.util.InputStats.today(ctx))} 字 · " +
++                    "累计 ${"%,d".format(com.osfans.trime.util.InputStats.total(ctx))} 字",
++                R.drawable.ic_baseline_list_alt_24,
++            ) {
++                val report = com.osfans.trime.util.InputStats.dailyReport(ctx, 14)
++                val body = report.mapIndexed { i, (date, count) ->
++                    val label = when (i) { 0 -> "今天"; 1 -> "昨天"; else -> date.substring(5) }
++                    "$label　${"%,d".format(count)} 字"
++                }.joinToString("\n")
++                androidx.appcompat.app.AlertDialog.Builder(ctx)
++                    .setTitle("每日报告")
++                    .setMessage(body)
++                    .setPositiveButton("好", null)
++                    .show()
++            }
+             addCategory("") {
+                 isIconSpaceReserved = false
+                 addDestinationPreference(
+diff --git a/app/src/main/java/com/osfans/trime/util/InputStats.kt b/app/src/main/java/com/osfans/trime/util/InputStats.kt
+new file mode 100644
+index 0000000..4f34592
+--- /dev/null
++++ b/app/src/main/java/com/osfans/trime/util/InputStats.kt
+@@ -0,0 +1,60 @@
++package com.osfans.trime.util
++
++import android.content.Context
++import java.text.SimpleDateFormat
++import java.util.Calendar
++import java.util.Locale
++
++/**
++ * 输入统计（参考主流输入法「我的-输入统计」）：上屏字符计数，语音上屏同样计。
++ * 本地持久保存：累计总数 + 每天一条（day_yyyy-MM-dd），可累计多年不丢；
++ * 只存数字不存内容。粘贴/恢复删除不计（不是打出来的）。
++ */
++object InputStats {
++    private fun sp(ctx: Context) =
++        ctx.getSharedPreferences("input_stats", Context.MODE_PRIVATE)
++
++    private fun dayKey(cal: Calendar = Calendar.getInstance()): String =
++        "day_" + SimpleDateFormat("yyyy-MM-dd", Locale.US).format(cal.time)
++
++    /** 上屏计数：按字符数（𲰼 这类生僻字算 1 个）。 */
++    fun record(ctx: Context, text: String) {
++        if (text.isBlank()) return // 空格/换行不算输入字数
++        val n = text.codePointCount(0, text.length)
++        if (n <= 0) return
++        val prefs = sp(ctx)
++        val key = dayKey()
++        prefs.edit()
++            .putLong("total", prefs.getLong("total", 0L) + n)
++            .putLong(key, prefs.getLong(key, 0L) + n)
++            .apply {
++                if (!prefs.contains("first_day")) {
++                    putString(
++                        "first_day",
++                        SimpleDateFormat("yyyy-MM-dd", Locale.US)
++                            .format(Calendar.getInstance().time),
++                    )
++                }
++            }
++            .apply()
++    }
++
++    fun today(ctx: Context): Long = sp(ctx).getLong(dayKey(), 0L)
++
++    fun total(ctx: Context): Long = sp(ctx).getLong("total", 0L)
++
++    fun firstDay(ctx: Context): String? = sp(ctx).getString("first_day", null)
++
++    /** 每日报告：最近 days 天（含今天），新到旧，每条 日期 to 字数。 */
++    fun dailyReport(ctx: Context, days: Int = 14): List<Pair<String, Long>> {
++        val prefs = sp(ctx)
++        val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
++        val cal = Calendar.getInstance()
++        return (0 until days).map {
++            val label = fmt.format(cal.time)
++            val count = prefs.getLong("day_$label", 0L)
++            cal.add(Calendar.DAY_OF_YEAR, -1)
++            label to count
++        }
++    }
++}
 diff --git a/app/src/main/java/com/osfans/trime/util/MenuPanel.kt b/app/src/main/java/com/osfans/trime/util/MenuPanel.kt
 new file mode 100644
-index 0000000..4e7829b
+index 0000000..e6509f8
 --- /dev/null
 +++ b/app/src/main/java/com/osfans/trime/util/MenuPanel.kt
-@@ -0,0 +1,901 @@
+@@ -0,0 +1,1418 @@
 +package com.osfans.trime.util
 +
 +import android.app.AlertDialog
@@ -3042,6 +4444,13 @@ index 0000000..4e7829b
 +private fun dpOf(service: TrimeInputMethodService, v: Float): Int =
 +    (v * service.resources.displayMetrics.density).toInt()
 +
++private fun menuLabelColor(colors: PanelColors): Int =
++    if (colors.bg == 0xFFEEEFF3.toInt() || Color.red(colors.bg) > 200) {
++        0xFF8E8E93.toInt()
++    } else {
++        colors.sub
++    }
++
 +private fun toast(service: TrimeInputMethodService, msg: String) =
 +    Toast.makeText(service, msg, Toast.LENGTH_SHORT).show()
 +
@@ -3074,7 +4483,7 @@ index 0000000..4e7829b
 +                    .getOrDefault(c.candidateTextColor),
 +                chip = c.offKeyBackColor,
 +                hint = c.keySymbolColor,
-+            ).also { if (!dark) return it.copy(icon = 0xFF55565A.toInt()) }
++            ).also { if (!dark) return it.copy(icon = 0xFF55565A.toInt(), sub = 0xFF55565A.toInt()) }
 +        }
 +
 +        private fun isDark(color: Int): Boolean {
@@ -3083,11 +4492,41 @@ index 0000000..4e7829b
 +        }
 +    }
 +
-+    private fun copy(icon: Int) = PanelColors(bg, card, text, sub, icon, chip, hint)
++    private fun copy(icon: Int = this.icon, sub: Int = this.sub) = PanelColors(bg, card, text, sub, icon, chip, hint)
 +}
 +
-+/** 默认头像：渐变圆 + 白色「颜」字，不放真人照片。 */
-+private class AvatarView(context: android.content.Context) : View(context) {
++/** 头像配色：登录账号可选，存本地。 */
++internal val AVATAR_PALETTES = listOf(
++    intArrayOf(0xFF7C6CF0.toInt(), 0xFF4A90E2.toInt(), 0xFF2FC3E6.toInt()),
++    intArrayOf(0xFFFF8A65.toInt(), 0xFFFF5E8A.toInt(), 0xFFC86DD7.toInt()),
++    intArrayOf(0xFF43CEA2.toInt(), 0xFF185A9D.toInt(), 0xFF2FC3E6.toInt()),
++    intArrayOf(0xFFF6C453.toInt(), 0xFFF08A24.toInt(), 0xFFE4572E.toInt()),
++    intArrayOf(0xFF5B5BD6.toInt(), 0xFF8E44AD.toInt(), 0xFFD63384.toInt()),
++    intArrayOf(0xFF11998E.toInt(), 0xFF38EF7D.toInt(), 0xFF11998E.toInt()),
++)
++
++/** 本地账号：名字/头像配色/登录态存 SharedPreferences，默认她本人颜拓已登录。 */
++internal object AccountStore {
++    private fun sp(ctx: android.content.Context) =
++        ctx.getSharedPreferences("account", android.content.Context.MODE_PRIVATE)
++    fun name(ctx: android.content.Context): String = sp(ctx).getString("name", "颜拓") ?: "颜拓"
++    fun loggedIn(ctx: android.content.Context): Boolean = sp(ctx).getBoolean("logged_in", true)
++    fun palette(ctx: android.content.Context): Int =
++        sp(ctx).getInt("palette", 0).coerceIn(0, AVATAR_PALETTES.lastIndex)
++    fun login(ctx: android.content.Context, name: String) =
++        sp(ctx).edit().putString("name", name).putBoolean("logged_in", true).apply()
++    fun logout(ctx: android.content.Context) =
++        sp(ctx).edit().putBoolean("logged_in", false).apply()
++    fun setPalette(ctx: android.content.Context, index: Int) =
++        sp(ctx).edit().putInt("palette", index).apply()
++}
++
++/** 头像：渐变圆 + 白色名字首字，不放真人照片。 */
++internal class AvatarView(
++    context: android.content.Context,
++    private val letter: String = "颜",
++    private val paletteIndex: Int = 0,
++) : View(context) {
 +    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
 +        color = Color.WHITE
 +        textAlign = Paint.Align.CENTER
@@ -3101,7 +4540,7 @@ index 0000000..4e7829b
 +        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
 +            shader = android.graphics.LinearGradient(
 +                cx - r, cy - r, cx + r, cy + r,
-+                intArrayOf(0xFF7C6CF0.toInt(), 0xFF4A90E2.toInt(), 0xFF2FC3E6.toInt()),
++                AVATAR_PALETTES[paletteIndex.coerceIn(0, AVATAR_PALETTES.lastIndex)],
 +                null, android.graphics.Shader.TileMode.CLAMP,
 +            )
 +        }
@@ -3116,7 +4555,7 @@ index 0000000..4e7829b
 +        c.drawCircle(cx, cy, r, gloss)
 +        textPaint.textSize = r * 1.05f
 +        val fm = textPaint.fontMetrics
-+        c.drawText("颜", cx, cy - (fm.ascent + fm.descent) / 2f, textPaint)
++        c.drawText(letter, cx, cy - (fm.ascent + fm.descent) / 2f, textPaint)
 +    }
 +}
 +
@@ -3140,8 +4579,8 @@ index 0000000..4e7829b
 +
 +/** 四格菜单图标：统一细线矢量绘制（24 单位画布，线宽 1.45），不用 emoji。 */
 +private enum class MenuIcon {
-+    EDIT, VOICE, SKIN, FONT, DICT, PHRASE, ASSISTANT, FACE_TRANSLATE,
-+    BIU, PHOTO, BLESSING, TRADITIONAL, OFFLINE_VOICE, CROSS_SCREEN,
++    EDIT, VOICE, SKIN, FONT, DICT, PHRASE, FACE_TRANSLATE,
++    PHOTO, BLESSING, TRADITIONAL, OFFLINE_VOICE, CROSS_SCREEN,
 +    NIGHT, KEYBOARD_ADJUST, SOUND, FONT_SIZE, TOOLBAR, GAME,
 +    LANGUAGE, MODE, SETTINGS, TRANSPARENCY, CUSTOM_PHRASE, PRIVACY,
 +    FEEDBACK, RETURN, AVATAR, KEYBOARD, CLIPBOARD,
@@ -3223,12 +4662,23 @@ index 0000000..4e7829b
 +            }
 +            MenuIcon.VOICE -> mic(c, 12f, 3.5f, 5f, 9.5f)
 +            MenuIcon.SKIN -> {
++                // 线框上衣+星，与其它图标统一描边，不用实心蓝。
 +                val p = Path()
 +                p.moveTo(9f, 4f); p.lineTo(4.5f, 6.5f); p.lineTo(6f, 11f)
 +                p.lineTo(8f, 10f); p.lineTo(8f, 20f); p.lineTo(16f, 20f)
 +                p.lineTo(16f, 10f); p.lineTo(18f, 11f); p.lineTo(19.5f, 6.5f)
 +                p.lineTo(15f, 4f); p.quadTo(12f, 7.5f, 9f, 4f); p.close()
 +                c.drawPath(p, paint)
++                val star = Path()
++                for (i in 0 until 10) {
++                    val r = if (i % 2 == 0) 3.2f else 1.4f
++                    val a = Math.toRadians(i * 36.0 - 90)
++                    val x = 12 + r * kotlin.math.cos(a).toFloat()
++                    val y = 13.8f + r * kotlin.math.sin(a).toFloat()
++                    if (i == 0) star.moveTo(x, y) else star.lineTo(x, y)
++                }
++                star.close()
++                c.drawPath(star, paint)
 +            }
 +            MenuIcon.FONT -> {
 +                c.drawArc(RectF(8.5f, 3f, 15.5f, 10f), 180f, 180f, false, paint)
@@ -3240,22 +4690,10 @@ index 0000000..4e7829b
 +                bubble(c, 4f, 4.5f, 20f, 15.5f)
 +                line(c, 8f, 9f, 16f, 9f); line(c, 8f, 12.5f, 13.5f, 12.5f)
 +            }
-+            MenuIcon.ASSISTANT -> {
-+                line(c, 7f, 8f, 7f, 5f); line(c, 17f, 8f, 17f, 5f)
-+                c.drawCircle(7f, 4.2f, 1f, paint); c.drawCircle(17f, 4.2f, 1f, paint)
-+                box(c, 5f, 8f, 19f, 19.5f, 4.5f)
-+                c.drawCircle(9.5f, 12.5f, 0.9f, fill); c.drawCircle(14.5f, 12.5f, 0.9f, fill)
-+                box(c, 9.5f, 15.2f, 14.5f, 17.2f, 1f)
-+            }
 +            MenuIcon.FACE_TRANSLATE -> {
 +                box(c, 9f, 4f, 20.5f, 14f, 3f)
 +                bubble(c, 3.5f, 9f, 15.5f, 17.5f)
 +                line(c, 6.5f, 12.2f, 12.5f, 12.2f); line(c, 6.5f, 15f, 10.5f, 15f)
-+            }
-+            MenuIcon.BIU -> {
-+                c.drawCircle(12f, 10.5f, 7.5f, paint)
-+                poly(c, 8f, 17f, 7f, 21f, 11f, 17.8f)
-+                text(c, "Biu", 12f, 11f, 6.5f)
 +            }
 +            MenuIcon.PHOTO -> {
 +                poly(c, 9f, 4.5f, 4.5f, 4.5f, 4.5f, 9f)
@@ -3398,8 +4836,7 @@ index 0000000..4e7829b
 +        MenuIcon.EDIT to "编辑", MenuIcon.VOICE to "语音",
 +        MenuIcon.SKIN to "皮肤", MenuIcon.FONT to "字体",
 +        MenuIcon.DICT to "词库", MenuIcon.PHRASE to "常用语",
-+        MenuIcon.ASSISTANT to "Mara 助手", MenuIcon.FACE_TRANSLATE to "面对面翻译",
-+        MenuIcon.BIU to "BiuBiu神器", MenuIcon.PHOTO to "拍照输入",
++        MenuIcon.FACE_TRANSLATE to "面对面翻译", MenuIcon.PHOTO to "拍照输入",
 +        MenuIcon.BLESSING to "祝福语", MenuIcon.TRADITIONAL to "繁体输入",
 +        MenuIcon.OFFLINE_VOICE to "离线语音", MenuIcon.CROSS_SCREEN to "跨屏输入",
 +        MenuIcon.NIGHT to "夜间模式", MenuIcon.KEYBOARD_ADJUST to "键盘调节",
@@ -3429,21 +4866,34 @@ index 0000000..4e7829b
 +            orientation = LinearLayout.VERTICAL
 +            setBackgroundColor(colors.bg)
 +        }
-+        // 顶栏照截图：圆形头像 + 颜拓，右侧返回箭头。
++        // 顶栏照截图：圆形头像 + 名字 = 登录账号显示处，点进软件内「我的」个人页。
 +        val header = LinearLayout(service).apply {
 +            gravity = Gravity.CENTER_VERTICAL
-+            setPadding(dp(20f), dp(12f), dp(14f), dp(4f))
++            setPadding(dp(40f), dp(12f), dp(32f), dp(2f))
 +        }
-+        header.addView(AvatarView(service).apply {
-+            layoutParams = LinearLayout.LayoutParams(dp(34f), dp(34f))
-+        })
-+        header.addView(TextView(service).apply {
-+            text = "颜拓"; textSize = 17f; setTextColor(colors.icon)
-+            setPadding(dp(12f), 0, 0, 0)
++        val accountName = AccountStore.name(service)
++        val loggedIn = AccountStore.loggedIn(service)
++        val accountArea = LinearLayout(service).apply {
++            gravity = Gravity.CENTER_VERTICAL
 +            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
++            contentDescription = "我的账号"
++            setOnClickListener { dismiss(); MyPage.show(service) }
++        }
++        accountArea.addView(
++            AvatarView(
++                service,
++                if (loggedIn) accountName.take(1).ifEmpty { "颜" } else "登",
++                AccountStore.palette(service),
++            ).apply { layoutParams = LinearLayout.LayoutParams(dp(30f), dp(30f)) },
++        )
++        accountArea.addView(TextView(service).apply {
++            text = if (loggedIn) accountName else "点击登录"
++            textSize = 16f; setTextColor(menuLabelColor(colors))
++            setPadding(dp(11f), 0, 0, 0)
 +        })
++        header.addView(accountArea)
 +        header.addView(MenuIconView(service, MenuIcon.RETURN, colors.icon).apply {
-+            layoutParams = LinearLayout.LayoutParams(dp(42f), dp(34f))
++            layoutParams = LinearLayout.LayoutParams(dp(42f), dp(30f))
 +            setOnClickListener { dismiss() }
 +        })
 +        root.addView(header)
@@ -3451,7 +4901,7 @@ index 0000000..4e7829b
 +        for ((icon, label) in items) {
 +            val cell = LinearLayout(service).apply {
 +                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-+                setPadding(0, dp(7f), 0, dp(7f))
++                setPadding(0, dp(16f), 0, dp(13f))
 +                layoutParams = GridLayout.LayoutParams().apply {
 +                    width = 0; columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
 +                }
@@ -3461,10 +4911,21 @@ index 0000000..4e7829b
 +            cell.addView(MenuIconView(service, icon, colors.icon).apply {
 +                layoutParams = LinearLayout.LayoutParams(dp(27f), dp(27f))
 +            })
++            // 照她截图所有标签同色同大小，不用灰度区分暂无项（点了会提示暂无）。
++            val active = when (label) {
++                "夜间模式" -> runCatching {
++                    val schemes = ThemeManager.activeTheme.presetColorSchemes
++                    ColorManager.activeColorScheme == schemes["mi_dark"]
++                }.getOrDefault(false)
++                "隐私输入" -> service.getSharedPreferences("menu_panel", android.content.Context.MODE_PRIVATE)
++                    .getBoolean("privacy_on", false)
++                else -> false
++            }
 +            cell.addView(TextView(service).apply {
-+                text = label; textSize = 12f; gravity = Gravity.CENTER
-+                setTextColor(colors.sub)
-+                setPadding(0, dp(4f), 0, 0)
++                text = if (active) "$label·开" else label
++                textSize = 13f; gravity = Gravity.CENTER
++                setTextColor(if (active) 0xFF2E7CF6.toInt() else menuLabelColor(colors))
++                setPadding(0, dp(7f), 0, 0)
 +            })
 +            grid.addView(cell)
 +        }
@@ -3533,8 +4994,10 @@ index 0000000..4e7829b
 +                    prefs.general.inlineSuggestions.setValue(false)
 +                    toast(service, "隐私输入已开：剪贴板收集与建议条已关")
 +                } else {
++                    prefs.clipboard.clipboardListening.setValue(true)
++                    prefs.clipboard.clipboardSuggestion.setValue(true)
 +                    prefs.general.inlineSuggestions.setValue(true)
-+                    toast(service, "隐私输入已关")
++                    toast(service, "隐私输入已关，剪贴板收集与建议条已恢复")
 +                }
 +            }
 +            "祝福语" -> { dismiss(); showBlessings(service) }
@@ -3561,11 +5024,15 @@ index 0000000..4e7829b
 +            }
 +            // 皮肤=键盘样式页（主题/配色）；字体/字体大小/键盘透明度没有独立设置项，
 +            // 都在主题文件里定义，最接近的就是键盘样式页。
-+            "皮肤", "字体", "字体大小", "键盘透明度" ->
-+                { dismiss(); openSettings(service, NavigationRoute.Theme) }
++            "皮肤", "字体", "字体大小", "键盘透明度" -> {
++                dismiss(); openSettings(service, NavigationRoute.Theme)
++            }
++            "定制工具栏" -> {
++                dismiss(); openSettings(service, NavigationRoute.VirtualKeyboard)
++            }
 +            "词库" -> { dismiss(); openSettings(service, NavigationRoute.UserDict) }
 +            // 音效与振动、隐藏输入工具栏（定制工具栏最接近项）都在虚拟键盘页。
-+            "键盘调节", "音效与振动", "定制工具栏" ->
++            "键盘调节", "音效与振动" ->
 +                { dismiss(); openSettings(service, NavigationRoute.VirtualKeyboard) }
 +            "设置" -> { dismiss(); openSettings(service) }
 +            else -> toast(service, "$label 暂无")
@@ -3621,14 +5088,14 @@ index 0000000..4e7829b
 +        }
 +        val header = LinearLayout(service).apply {
 +            gravity = Gravity.CENTER_VERTICAL
-+            setPadding(dp(20f), dp(14f), dp(20f), dp(6f))
++            setPadding(dp(20f), dp(6f), dp(20f), dp(0f))
 +        }
 +        header.addView(TextView(service).apply {
-+            text = "键盘选择"; textSize = 20f; setTextColor(colors.text)
++            text = "键盘选择"; textSize = 18f; setTextColor(colors.text)
 +            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
 +        })
 +        header.addView(TextView(service).apply {
-+            text = "↩"; textSize = 22f; setTextColor(colors.sub)
++            text = "↩"; textSize = 32f; setTextColor(colors.sub)
 +            setPadding(dp(12f), 0, 0, 0)
 +            setOnClickListener { dismiss() }
 +        })
@@ -3640,38 +5107,109 @@ index 0000000..4e7829b
 +        for ((icon, label) in items) {
 +            val selected = when (label) {
 +                "26键英文" -> ascii || currentId == "letter"
-+                "26键拼音" -> !ascii && (currentId == "default" || currentId.isEmpty())
++                // 从数字/符号页进来 currentId 不是主键盘时，默认选中26键拼音（深色也生效）
++                "26键拼音" -> !ascii && currentId !in setOf("9jian", "wanxiang_t9", "letter")
++                "9键拼音" -> currentId in setOf("9jian", "wanxiang_t9")
 +                else -> false
 +            }
 +            val cell = LinearLayout(service).apply {
 +                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-+                setPadding(dp(6f), dp(10f), dp(6f), dp(10f))
++                setPadding(dp(6f), dp(2f), dp(6f), dp(2f))
 +                layoutParams = GridLayout.LayoutParams().apply {
 +                    width = 0; columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
 +                }
 +                setOnClickListener { onItem(service, label) }
++                // 其余不置灰：手写/笔画/双键照原图正常显示，点了提示暂无
 +            }
++            // 小方框图标+下标灰标签，选中蓝框蓝字
 +            cell.addView(TextView(service).apply {
-+                text = icon; textSize = 17f; gravity = Gravity.CENTER
++                text = icon; textSize = 13f; gravity = Gravity.CENTER; maxLines = 1
 +                setTextColor(if (selected) 0xFF2E7CF6.toInt() else colors.icon)
 +                background = GradientDrawable().apply {
-+                    cornerRadius = dp(8f).toFloat()
++                    cornerRadius = dp(9f).toFloat()
 +                    setStroke(
-+                        dp(2f),
-+                        if (selected) 0xFF2E7CF6.toInt() else colors.icon,
++                        dp(1.6f),
++                        if (selected) 0xFF2E7CF6.toInt() else colors.hint,
 +                    )
++                    if (selected) setColor(0x1A2E7CF6)
 +                }
-+                setPadding(dp(8f), dp(7f), dp(8f), dp(7f))
++                layoutParams = LinearLayout.LayoutParams(dp(36f), dp(36f))
 +            })
 +            cell.addView(TextView(service).apply {
-+                text = label; textSize = 13f; gravity = Gravity.CENTER
-+                setTextColor(colors.sub)
-+                setPadding(0, dp(8f), 0, 0)
++                text = label
++                textSize = 12f; gravity = Gravity.CENTER
++                setTextColor(if (selected) 0xFF2E7CF6.toInt() else menuLabelColor(colors))
++                setPadding(0, dp(4f), 0, 0)
 +            })
 +            grid.addView(cell)
 +        }
-+        // 小屏/横屏下 8 项可能放不下，套滚动，别把下面一排裁掉点不到。
-+        root.addView(ScrollView(service).apply { addView(grid) })
++        // 下半屏：输入选项（真开关，状态读 Rime 真值），不再空着。
++        val body = LinearLayout(service).apply { orientation = LinearLayout.VERTICAL }
++        body.addView(grid)
++        body.addView(TextView(service).apply {
++            text = "输入选项"; textSize = 15f; setTextColor(colors.text)
++            setPadding(dp(20f), dp(6f), dp(20f), dp(0f))
++        })
++        fun optionRow(label: String, desc: String, option: String, invert: Boolean) {
++            val row = LinearLayout(service).apply {
++                gravity = Gravity.CENTER_VERTICAL
++                background = GradientDrawable().apply {
++                    cornerRadius = dp(14f).toFloat(); setColor(colors.card)
++                }
++                setPadding(dp(16f), dp(7f), dp(12f), dp(7f))
++                layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
++                    marginStart = dp(16f); marginEnd = dp(16f); topMargin = dp(5f)
++                }
++            }
++            val col = LinearLayout(service).apply {
++                gravity = Gravity.CENTER_VERTICAL
++                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
++            }
++            col.addView(TextView(service).apply {
++                text = label; textSize = 15f; setTextColor(colors.text)
++            })
++            col.addView(TextView(service).apply {
++                text = desc; textSize = 11f; setTextColor(colors.sub)
++                setPadding(dp(8f), 0, 0, 0)
++            })
++            row.addView(col)
++            val pill = TextView(service).apply {
++                text = "…"; textSize = 13f; gravity = Gravity.CENTER
++                setPadding(dp(14f), dp(5f), dp(14f), dp(5f))
++            }
++            fun paintPill(on: Boolean) {
++                pill.text = if (on) "已开" else "已关"
++                pill.setTextColor(if (on) 0xFFFFFFFF.toInt() else colors.sub)
++                pill.background = GradientDrawable().apply {
++                    cornerRadius = dp(14f).toFloat()
++                    setColor(if (on) 0xFF2E7CF6.toInt() else colors.chip)
++                }
++            }
++            row.addView(pill)
++            service.getRimeOption(option) { v -> paintPill(if (invert) !v else v) }
++            row.setOnClickListener {
++                service.toggleRimeOption(option) { v ->
++                    val on = if (invert) !v else v
++                    paintPill(on)
++                    toast(service, label + if (on) "已开" else "已关")
++                }
++            }
++            body.addView(row)
++        }
++        // simplification 语义反：开=简体，所以繁体行取反。
++        optionRow("繁体输入", "候选字按繁体出", "simplification", invert = true)
++        optionRow("生僻字", "大字集，𲰼这类字也能打", "extended_charset", invert = false)
++        body.addView(TextView(service).apply {
++            text = "手写、笔画、双键还没做，点了会提示暂无。"
++            textSize = 12f; setTextColor(colors.sub)
++            setPadding(dp(20f), dp(6f), dp(20f), dp(8f))
++        })
++        // 小屏/横屏下放不下就滚动，别把下面裁掉点不到。
++        root.addView(ScrollView(service).apply {
++            isVerticalScrollBarEnabled = false
++            layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
++            addView(body)
++        })
 +        if (service.attachOverlay(root, topOnly = false)) overlay = root
 +    }
 +
@@ -3715,6 +5253,9 @@ index 0000000..4e7829b
 +    private var textView: TextView? = null
 +    private var dirView: TextView? = null
 +    private var translateButton: TextView? = null
++    private var closeView: TextView? = null
++    private var resultView: TextView? = null
++    private var resultText: String = ""
 +    private var translating = false
 +    // 代次：每次关闭/取消 +1，迟到的翻译结果凭代次作废，取消后绝不上屏。
 +    private var generation = 0
@@ -3762,6 +5303,31 @@ index 0000000..4e7829b
 +        textView = null
 +        dirView = null
 +        translateButton = null
++        closeView = null
++        resultView = null
++        resultText = ""
++    }
++
++    /** 译文结果行：显示译文，点它才上屏（不自动打进输入框）。 */
++    internal fun showResult(service: TrimeInputMethodService, result: String) {
++        resultText = result
++        val colors = PanelColors.current()
++        resultView?.apply {
++            text = "译文：$result（点这里上屏）"
++            setTextColor(colors.text)
++            visibility = View.VISIBLE
++            setOnClickListener {
++                bypass = true
++                service.commitText(resultText)
++                bypass = false
++                dismiss()
++            }
++        }
++        // 结果行出现时条变高一行
++        (overlay as? View)?.layoutParams = (overlay as? View)?.layoutParams?.apply {
++            height = dpOf(service, 120f) // 输入行56+间距6+结果行两行字
++        }
++        overlay?.requestLayout()
 +    }
 +
 +    fun toggle(service: TrimeInputMethodService) {
@@ -3771,10 +5337,11 @@ index 0000000..4e7829b
 +        fun dp(v: Float) = dpOf(service, v)
 +        val colors = PanelColors.current()
 +        val root = LinearLayout(service).apply {
-+            gravity = Gravity.CENTER_VERTICAL
++            orientation = LinearLayout.VERTICAL
 +            setBackgroundColor(colors.bg)
 +            setPadding(dp(12f), dp(6f), dp(12f), dp(6f))
 +        }
++        val row = LinearLayout(service).apply { gravity = Gravity.CENTER_VERTICAL }
 +        val pill = LinearLayout(service).apply {
 +            gravity = Gravity.CENTER_VERTICAL
 +            background = GradientDrawable().apply {
@@ -3793,7 +5360,8 @@ index 0000000..4e7829b
 +                cornerRadius = dp(16f).toFloat()
 +                setColor(0xFF2E7CF6.toInt())
 +            }
-+            setPadding(dp(12f), dp(6f), dp(12f), dp(6f))
++            setPadding(dp(12f), 0, dp(12f), 0)
++            layoutParams = LinearLayout.LayoutParams(-2, dp(27f)) // 蓝胶囊高64px
 +            setOnClickListener {
 +                zhToEn = !zhToEn
 +                text = if (zhToEn) "中→英 ▾" else "英→中 ▾"
@@ -3807,8 +5375,8 @@ index 0000000..4e7829b
 +                shape = GradientDrawable.OVAL
 +                setStroke(dp(2f), colors.text)
 +            }
-+            setPadding(dp(8f), dp(4f), dp(8f), dp(4f))
-+            layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
++            setPadding(0, 0, 0, 0)
++            layoutParams = LinearLayout.LayoutParams(dp(21f), dp(21f)).apply { // 译圈50px
 +                marginStart = dp(8f)
 +            }
 +            setOnClickListener { translate(service) }
@@ -3818,28 +5386,53 @@ index 0000000..4e7829b
 +            text = "在此输入要翻译的语句"; textSize = 14f
 +            setTextColor(colors.hint)
 +            maxLines = 1
-+            ellipsize = android.text.TextUtils.TruncateAt.START
++            ellipsize = null // 长文显示尾部带光标，不用省略号
 +            setPadding(dp(10f), 0, 0, 0)
 +            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
 +        }
 +        pill.addView(textView)
-+        root.addView(pill)
-+        root.addView(TextView(service).apply {
++        row.addView(pill)
++        closeView = TextView(service).apply {
 +            text = "取消"; textSize = 15f; setTextColor(colors.text)
 +            setPadding(dp(14f), dp(6f), dp(2f), dp(6f))
 +            setOnClickListener { dismiss() }
-+        })
++        }
++        row.addView(closeView)
++        root.addView(row)
++        resultView = TextView(service).apply {
++            textSize = 14f; setTextColor(colors.text)
++            maxLines = 2
++            visibility = View.GONE
++            background = GradientDrawable().apply {
++                cornerRadius = dp(14f).toFloat(); setColor(colors.card)
++            }
++            setPadding(dp(14f), dp(8f), dp(14f), dp(8f))
++            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6f) }
++        }
++        root.addView(resultView)
 +        if (service.attachOverlay(root, topOnly = true, heightDp = 56)) overlay = root
 +    }
 +
 +    private fun refresh() {
++        closeView?.text = "取消"
 +        val colors = PanelColors.current()
 +        textView?.apply {
 +            if (buffer.isEmpty()) {
 +                text = "在此输入要翻译的语句"
 +                setTextColor(colors.hint)
 +            } else {
-+                text = buffer.toString()
++                // 只显示能放下的尾部+光标，不加省略号
++                val full = buffer.toString()
++                val avail = if (width > 0) width - paddingLeft - paddingRight else 0
++                text = if (avail > 0) {
++                    var start = 0
++                    while (start < full.length &&
++                        paint.measureText(full.substring(start) + "▏") > avail
++                    ) start++
++                    full.substring(start) + "▏"
++                } else {
++                    full.takeLast(18) + "▏"
++                }
 +                setTextColor(colors.text)
 +            }
 +        }
@@ -3897,21 +5490,347 @@ index 0000000..4e7829b
 +                    refresh()
 +                    toast(service, "翻译失败，检查网络再试")
 +                } else {
-+                    bypass = true
-+                    service.commitText(result)
-+                    bypass = false
-+                    dismiss()
++                    refresh()
++                    showResult(service, result)
 +                }
 +            }
 +        }.start()
 +    }
 +}
++
++/**
++ * 「我的」个人页：点菜单顶栏头像/名字进来。本地账号：改名、换头像配色、
++ * 常用语/剪贴板条数、设置入口、版本、退出/登录。左上返回箭头回菜单。
++ */
++object MyPage {
++    private var overlay: View? = null
++
++    fun isShowing() = overlay?.parent != null
++
++    fun dismiss() {
++        (overlay?.parent as? ViewGroup)?.removeView(overlay)
++        overlay = null
++    }
++
++    fun show(service: TrimeInputMethodService) {
++        dismiss()
++        MenuPanel.dismiss()
++        KeyboardSelectPanel.dismiss()
++        TranslateBar.dismiss()
++        fun dp(v: Float) = dpOf(service, v)
++        val colors = PanelColors.current()
++        val name = AccountStore.name(service)
++        val loggedIn = AccountStore.loggedIn(service)
++        val root = LinearLayout(service).apply {
++            orientation = LinearLayout.VERTICAL
++            setBackgroundColor(colors.bg)
++        }
++        // 顶栏：返回箭头 + 我的
++        val header = LinearLayout(service).apply {
++            gravity = Gravity.CENTER_VERTICAL
++            setPadding(dp(14f), dp(4f), dp(20f), dp(0f))
++        }
++        header.addView(MenuIconView(service, MenuIcon.RETURN, colors.icon).apply {
++            layoutParams = LinearLayout.LayoutParams(dp(42f), dp(34f))
++            contentDescription = "返回菜单"
++            setOnClickListener { dismiss(); MenuPanel.toggle(service) }
++        })
++        header.addView(TextView(service).apply {
++            text = "我的"; textSize = 19f; setTextColor(colors.text)
++            setPadding(dp(6f), 0, 0, 0)
++        })
++        root.addView(header)
++        // 账号卡：头像 + 名字 + 状态
++        val card = LinearLayout(service).apply {
++            gravity = Gravity.CENTER_VERTICAL
++            background = GradientDrawable().apply {
++                cornerRadius = dp(16f).toFloat(); setColor(colors.card)
++            }
++            setPadding(dp(18f), dp(5f), dp(18f), dp(5f))
++            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
++                marginStart = dp(16f); marginEnd = dp(16f); topMargin = dp(6f)
++            }
++        }
++        card.addView(
++            AvatarView(
++                service,
++                if (loggedIn) name.take(1).ifEmpty { "颜" } else "登",
++                AccountStore.palette(service),
++            ).apply { layoutParams = LinearLayout.LayoutParams(dp(34f), dp(34f)) },
++        )
++        val nameCol = LinearLayout(service).apply {
++            orientation = LinearLayout.VERTICAL
++            setPadding(dp(14f), 0, 0, 0)
++        }
++        nameCol.addView(TextView(service).apply {
++            text = if (loggedIn) name else "未登录"
++            textSize = 20f; setTextColor(colors.text)
++        })
++        nameCol.addView(TextView(service).apply {
++            text = if (loggedIn) "本地账号 · 数据只存这台手机" else "点下面登录，名字头像存本地"
++            textSize = 13f; setTextColor(colors.sub)
++            setPadding(0, dp(4f), 0, 0)
++        })
++        card.addView(nameCol)
++        root.addView(card)
++
++        fun row(label: String, value: String = "", onClick: () -> Unit): View {
++            val r = LinearLayout(service).apply {
++                gravity = Gravity.CENTER_VERTICAL
++                background = GradientDrawable().apply {
++                    cornerRadius = dp(14f).toFloat(); setColor(colors.card)
++                }
++                setPadding(dp(18f), dp(15f), dp(18f), dp(15f))
++                layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
++                    marginStart = dp(16f); marginEnd = dp(16f); topMargin = dp(10f)
++                }
++                setOnClickListener { onClick() }
++            }
++            r.addView(TextView(service).apply {
++                text = label; textSize = 16f; setTextColor(colors.text)
++                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
++            })
++            if (value.isNotEmpty()) r.addView(TextView(service).apply {
++                text = value; textSize = 14f; setTextColor(colors.sub)
++            })
++            r.addView(TextView(service).apply {
++                text = " ›"; textSize = 16f; setTextColor(colors.sub)
++            })
++            return r
++        }
++
++        val scroll = LinearLayout(service).apply { orientation = LinearLayout.VERTICAL }
++        // 输入统计卡：今日 / 累计，点开看每日报告
++        val statsCard = LinearLayout(service).apply {
++            orientation = LinearLayout.VERTICAL
++            background = GradientDrawable().apply {
++                cornerRadius = dp(16f).toFloat(); setColor(colors.card)
++            }
++            setPadding(dp(18f), dp(6f), dp(18f), dp(6f))
++            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
++                marginStart = dp(16f); marginEnd = dp(16f); topMargin = dp(6f)
++            }
++        }
++        fun statCol(label: String, value: Long): View {
++            val col = LinearLayout(service).apply {
++                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
++                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
++            }
++            col.addView(TextView(service).apply {
++                text = "%,d".format(value); textSize = 19f
++                fontFeatureSettings = "tnum" // 数字等宽对齐
++                setTextColor(colors.text); gravity = Gravity.CENTER
++            })
++            col.addView(TextView(service).apply {
++                text = label; textSize = 13f
++                setTextColor(colors.sub); gravity = Gravity.CENTER
++                setPadding(0, dp(2f), 0, 0)
++            })
++            return col
++        }
++        statsCard.addView(LinearLayout(service).apply {
++            addView(statCol("今日输入（字）", InputStats.today(service)))
++            addView(statCol("累计输入（字）", InputStats.total(service)))
++        })
++        val firstDay = InputStats.firstDay(service)
++        statsCard.addView(TextView(service).apply {
++            text = if (firstDay != null) "自 $firstDay 开始统计 · 只记字数不记内容"
++            else "开始打字后这里会记字数 · 只记字数不记内容"
++            textSize = 12f; setTextColor(colors.sub); gravity = Gravity.CENTER
++            setPadding(0, dp(4f), 0, 0)
++        })
++        scroll.addView(statsCard)
++        // 设置/版本/检查更新入口直接露出来，不用滚到底才找得到
++        scroll.addView(LinearLayout(service).apply {
++            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
++                marginStart = dp(16f); marginEnd = dp(16f); topMargin = dp(6f)
++            }
++            fun chip(label: String, onClick: () -> Unit) = TextView(service).apply {
++                text = label; textSize = 14f; gravity = Gravity.CENTER
++                setTextColor(colors.text)
++                background = GradientDrawable().apply {
++                    cornerRadius = dp(12f).toFloat(); setColor(colors.card)
++                }
++                setPadding(0, dp(7f), 0, dp(7f))
++                layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
++                    marginStart = dp(4f); marginEnd = dp(4f)
++                }
++                setOnClickListener { onClick() }
++            }
++            addView(chip("设置") { dismiss(); openSettings(service) })
++            addView(chip("版本 v" + com.osfans.trime.BuildConfig.RELEASE_NUMBER) {
++                toast(service, "当前版本 v" + com.osfans.trime.BuildConfig.RELEASE_NUMBER)
++            })
++            addView(chip("检查更新") {
++                dismiss()
++                service.startActivity(
++                    Intent(service, MainActivity::class.java).apply {
++                        action = Intent.ACTION_RUN
++                        putExtra(MainActivity.EXTRA_SETTINGS_ROUTE, NavigationRoute.Main)
++                        putExtra(MainActivity.EXTRA_CHECK_UPDATE, true)
++                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
++                    },
++                )
++            })
++        })
++        // 每日报告：最近 7 天，每天一条（不被底栏切，底部留白）
++        scroll.addView(TextView(service).apply {
++            text = "每日报告"; textSize = 15f; setTextColor(colors.text)
++            setPadding(dp(20f), dp(7f), dp(20f), dp(0f))
++        })
++        val report = InputStats.dailyReport(service, 7)
++        val maxCount = report.maxOf { it.second }.coerceAtLeast(1L)
++        for ((index, entry) in report.withIndex()) {
++            val (date, count) = entry
++            val r = LinearLayout(service).apply {
++                gravity = Gravity.CENTER_VERTICAL
++                setPadding(dp(20f), dp(2f), dp(20f), dp(2f))
++            }
++            r.addView(TextView(service).apply {
++                text = when (index) { 0 -> "今天"; 1 -> "昨天"; else -> date.substring(5) }
++                textSize = 14f; setTextColor(colors.sub)
++                layoutParams = LinearLayout.LayoutParams(dp(64f), -2)
++            })
++            // 字数条：按当天占最大值比例
++            val barWrap = FrameLayout(service).apply {
++                layoutParams = LinearLayout.LayoutParams(0, dp(10f), 1f)
++            }
++            barWrap.addView(View(service).apply {
++                background = GradientDrawable().apply {
++                    cornerRadius = dp(5f).toFloat(); setColor(colors.chip)
++                }
++                layoutParams = FrameLayout.LayoutParams(-1, -1)
++            })
++            if (count > 0) {
++                barWrap.addView(View(service).apply {
++                    background = GradientDrawable().apply {
++                        cornerRadius = dp(5f).toFloat()
++                        setColor(0xFF2E7CF6.toInt())
++                    }
++                    layoutParams = FrameLayout.LayoutParams(0, -1).apply {
++                        // 宽度在布局后按比例设，先占位，post 里改
++                    }
++                    post {
++                        val w = (barWrap.width * count.toFloat() / maxCount).toInt()
++                            .coerceAtLeast(dp(10f))
++                        layoutParams = FrameLayout.LayoutParams(w, -1)
++                    }
++                })
++            }
++            r.addView(barWrap)
++            r.addView(TextView(service).apply {
++                text = "%,d 字".format(count); textSize = 14f
++                fontFeatureSettings = "tnum"
++                setTextColor(colors.text); gravity = Gravity.END
++                layoutParams = LinearLayout.LayoutParams(dp(84f), -2)
++            })
++            scroll.addView(r)
++        }
++
++        if (loggedIn) {
++            scroll.addView(row("改名字") { promptName(service, name) })
++            scroll.addView(row("换头像颜色") { promptPalette(service) })
++        } else {
++            scroll.addView(row("登录") { promptName(service, name) })
++        }
++        val phraseRow = row("常用语", "…") { dismiss(); service.showClipboard(1) }
++        scroll.addView(phraseRow)
++        val clipRow = row("剪贴板", "…") { dismiss(); service.showClipboard(0) }
++        scroll.addView(clipRow)
++        scroll.addView(row("设置") { dismiss(); openSettings(service) })
++        scroll.addView(row("版本", "v" + com.osfans.trime.BuildConfig.RELEASE_NUMBER) {
++            toast(service, "已是软件内更新，打开软件自动检查")
++        })
++        if (loggedIn) {
++            scroll.addView(row("退出登录") {
++                AccountStore.logout(service)
++                toast(service, "已退出登录")
++                show(service)
++            })
++        }
++        scroll.setPadding(0, 0, 0, dp(18f)) // 底部留白，最后一行不被底栏切
++        root.addView(ScrollView(service).apply {
++            isVerticalScrollBarEnabled = false
++            layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
++            addView(scroll)
++        })
++        if (service.attachOverlay(root, topOnly = false)) overlay = root
++        // 条数异步读库，回来更新行尾数字
++        Thread {
++            val phrases = runCatching {
++                kotlinx.coroutines.runBlocking {
++                    com.osfans.trime.data.db.CollectionHelper.count()
++                }
++            }.getOrNull()
++            val clips = runCatching {
++                kotlinx.coroutines.runBlocking {
++                    com.osfans.trime.data.db.ClipboardHelper.count()
++                }
++            }.getOrNull()
++            android.os.Handler(android.os.Looper.getMainLooper()).post {
++                fun setValue(r: View, v: Int?) {
++                    val tv = (r as? ViewGroup)?.let { g ->
++                        (0 until g.childCount).map { g.getChildAt(it) }
++                            .filterIsInstance<TextView>().getOrNull(1)
++                    }
++                    if (tv != null && v != null) tv.text = "$v 条"
++                }
++                setValue(phraseRow, phrases)
++                setValue(clipRow, clips)
++            }
++        }.start()
++    }
++
++    private fun promptName(service: TrimeInputMethodService, current: String) {
++        val input = android.widget.EditText(service).apply {
++            setText(current); hint = "输入名字"
++            setSelection(text.length)
++            isFocusable = true; isFocusableInTouchMode = true
++        }
++        val dialog = AlertDialog.Builder(service)
++            .setTitle(if (AccountStore.loggedIn(service)) "改名字" else "登录")
++            .setView(input)
++            .setPositiveButton("保存") { _, _ ->
++                val n = input.text.toString().trim()
++                if (n.isEmpty()) {
++                    toast(service, "名字不能为空")
++                } else {
++                    AccountStore.login(service, n)
++                    toast(service, "已保存")
++                    show(service)
++                }
++            }
++            .setNegativeButton("取消", null)
++            .create()
++        runCatching {
++            service.showDialog(dialog)
++            input.requestFocus()
++            dialog.window?.setSoftInputMode(
++                android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE,
++            )
++        }.onFailure { toast(service, "打不开输入框") }
++    }
++
++    private fun promptPalette(service: TrimeInputMethodService) {
++        val names = arrayOf("紫蓝", "粉橙", "青蓝", "金橙", "紫红", "翠绿")
++        val dialog = AlertDialog.Builder(service)
++            .setTitle("换头像颜色")
++            .setItems(names) { _, which ->
++                AccountStore.setPalette(service, which)
++                show(service)
++            }
++            .setNegativeButton("取消", null)
++            .create()
++        runCatching { service.showDialog(dialog) }
++            .onFailure { toast(service, "打不开选择框") }
++    }
++}
 diff --git a/app/src/main/java/com/osfans/trime/util/SymbolSideBar.kt b/app/src/main/java/com/osfans/trime/util/SymbolSideBar.kt
 new file mode 100644
-index 0000000..50b1c57
+index 0000000..d233e94
 --- /dev/null
 +++ b/app/src/main/java/com/osfans/trime/util/SymbolSideBar.kt
-@@ -0,0 +1,148 @@
+@@ -0,0 +1,191 @@
 +package com.osfans.trime.util
 +
 +import android.content.Context
@@ -3962,8 +5881,9 @@ index 0000000..50b1c57
 +            shackle.lineTo(16f, 11f)
 +            shackle.moveTo(8f, 9.5f); shackle.lineTo(8f, 11f)
 +        } else {
-+            shackle.addArc(RectF(8f, 3.5f, 16f, 12.5f), 180f, 235f)
-+            shackle.moveTo(8f, 8f); shackle.lineTo(8f, 11f)
++            // 开锁：锁梁右端抬起、与锁体留明显缺口（原图）
++            shackle.addArc(RectF(8f, 3f, 16f, 12f), 180f, 180f)
++            shackle.moveTo(8f, 7.5f); shackle.lineTo(8f, 11f)
 +        }
 +        c.drawPath(shackle, paint)
 +        c.restore()
@@ -3984,10 +5904,10 @@ index 0000000..50b1c57
 +    val textColor = scope?.colors?.keyTextColor ?: 0xFF161616.toInt()
 +
 +    val categories = listOf(
-+        Triple("sym_mi_common", "常用", "sym151"),
-+        Triple("sym_mi_cn", "中文", "sym171"),
-+        Triple("sym_mi_en", "英文", "sym161"),
-+        Triple("sym_mi_url", "网址", "ywz11"),
++        Triple("sym_mi_common", "常用", "sym_mi_common2"),
++        Triple("sym_mi_cn", "中文", "sym_mi_cn2"),
++        Triple("sym_mi_en", "英文", "sym_mi_en2"),
++        Triple("sym_mi_url", "网址", "sym_mi_url2"),
 +    )
 +
 +    val root = LinearLayout(context).apply {
@@ -3996,7 +5916,7 @@ index 0000000..50b1c57
 +    // 分类块：4 项占 3 行高，整块圆角，选中项加深
 +    val block = LinearLayout(context).apply {
 +        orientation = LinearLayout.VERTICAL
-+        layoutParams = LinearLayout.LayoutParams(-1, 0, 3f)
++        layoutParams = LinearLayout.LayoutParams(-1, 0, 3.07f) // 分类块374px，锁/返回各122px（原图量）
 +    }
 +    categories.forEachIndexed { index, (id, label, longTarget) ->
 +        block.addView(
@@ -4007,7 +5927,7 @@ index 0000000..50b1c57
 +                setTextColor(textColor)
 +                val r = dp(8f).toFloat()
 +                background = GradientDrawable().apply {
-+                    setColor(if (id == currentId) catOnBg else catBg)
++                    setColor(if (currentId.startsWith(id)) catOnBg else catBg)
 +                    cornerRadii = when (index) {
 +                        0 -> floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
 +                        categories.lastIndex -> floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
@@ -4015,7 +5935,7 @@ index 0000000..50b1c57
 +                    }
 +                }
 +                layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
-+                setOnClickListener { onSelect(id) }
++                setOnClickListener { onSelect(if (currentId == id) longTarget else id) } // 再点当前分类翻到第2页
 +                // 长按进旧面板（特殊/序号/数学/颜文字），与原主题一致
 +                setOnLongClickListener { onSelect(longTarget); true }
 +            },
@@ -4032,13 +5952,13 @@ index 0000000..50b1c57
 +                setColor(catBg)
 +            }
 +            layoutParams = LinearLayout.LayoutParams(-1, 0, 1f).apply {
-+                topMargin = dp(6f)
++                topMargin = dp(5f)
 +            }
 +            setOnClickListener {
 +                SymbolLock.locked = !SymbolLock.locked
 +                invalidate()
 +            }
-+            setOnLongClickListener { onSelect("emoji1"); true }
++            setOnLongClickListener { true }
 +        },
 +    )
 +    // 返回
@@ -4053,11 +5973,53 @@ index 0000000..50b1c57
 +                setColor(catBg)
 +            }
 +            layoutParams = LinearLayout.LayoutParams(-1, 0, 1f).apply {
-+                topMargin = dp(6f)
++                topMargin = dp(5f)
 +            }
 +            setOnClickListener { onBack() }
 +        },
 +    )
++    return root
++}
++
++/**
++ * 数字键盘左列：./+- 四个符号在一整条灰键里（照她截图，左列无横分隔），
++ * 占上 3 行高；底行「符」是主题键。主题预留左空列，这里盖上。
++ */
++fun createNumberSideBar(
++    context: Context,
++    onCommit: (String) -> Unit,
++): View {
++    val density = context.resources.displayMetrics.density
++    fun dp(v: Float) = (v * density).toInt()
++    val scope = runCatching { ColorManager.currentScope() }.getOrNull()
++    val bg = scope?.colors?.offKeyBackColor ?: 0xFFDDE2E8.toInt()
++    val textColor = scope?.colors?.keyTextColor ?: 0xFF161616.toInt()
++    val root = LinearLayout(context).apply {
++        orientation = LinearLayout.VERTICAL
++        setPadding(dp(3f), dp(3.5f), dp(3f), dp(3.5f))
++    }
++    val symbols = listOf(".", "/", "+", "-")
++    symbols.forEachIndexed { index, sym ->
++        val r = dp(8f).toFloat()
++        root.addView(
++            TextView(context).apply {
++                text = sym
++                textSize = 24f
++                gravity = Gravity.CENTER
++                setTextColor(textColor)
++                background = GradientDrawable().apply {
++                    setColor(bg)
++                    cornerRadii = when (index) {
++                        0 -> floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
++                        symbols.lastIndex -> floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
++                        else -> floatArrayOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)
++                    }
++                }
++                layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
++                setOnClickListener { onCommit(sym) }
++            },
++        )
++    }
 +    return root
 +}
 diff --git a/app/src/main/java/com/osfans/trime/util/UpdateManager.kt b/app/src/main/java/com/osfans/trime/util/UpdateManager.kt
@@ -4965,10 +6927,10 @@ index 0000000..c8accdf
 +}
 diff --git a/app/src/main/java/com/osfans/trime/util/VoiceInput.kt b/app/src/main/java/com/osfans/trime/util/VoiceInput.kt
 new file mode 100644
-index 0000000..10a2215
+index 0000000..335391c
 --- /dev/null
 +++ b/app/src/main/java/com/osfans/trime/util/VoiceInput.kt
-@@ -0,0 +1,689 @@
+@@ -0,0 +1,743 @@
 +package com.osfans.trime.util
 +
 +import android.Manifest
@@ -5050,6 +7012,14 @@ index 0000000..10a2215
 +    }
 +
 +    private val mainHandler = Handler(Looper.getMainLooper())
++
++    private fun isDarkBg(colors: PanelColors): Boolean {
++        val c = colors.bg
++        return (0.299 * Color.red(c) + 0.587 * Color.green(c) + 0.114 * Color.blue(c)) < 128
++    }
++
++    private val recognizeLock = Any()
++    private val starting = java.util.concurrent.atomic.AtomicBoolean(false)
 +    @Volatile private var recognizer: OfflineRecognizer? = null
 +    @Volatile private var downloading = false
 +    @Volatile private var holding = false
@@ -5060,7 +7030,17 @@ index 0000000..10a2215
 +    @Volatile var amplitude: Float = 0f
 +    // 真实频谱：57 个频段能量（80Hz–6kHz 对数分布），整排每根线由对应频段驱动，
 +    // 有块有空随声音自然出现，不是固定图案、不是中心包络。
-+    @Volatile var bandLevels = FloatArray(57)
++    // 赋值即重绘声纹并同步音量提示：静音时 WaveView 停帧省电，
++    // 若只换数据不 invalidate，声音来了线也不会动（说话图与静音图一模一样就是这么来的）。
++    @Volatile var bandLevels: FloatArray = FloatArray(57)
++        set(value) {
++            field = value
++            mainHandler.post {
++                waveView?.invalidate()
++                volumeHint?.visibility =
++                    if (value.any { it > 0.08f }) View.INVISIBLE else View.VISIBLE
++            }
++        }
 +    // 真实音量历史：录音线程每块音频算 RMS 推入，声纹条按历史绘制，随声音实时波动
 +    val levelHistory = FloatArray(15)
 +    @Volatile var levelSeq = 0L
@@ -5072,6 +7052,7 @@ index 0000000..10a2215
 +        levelSeq++
 +    }
 +    @Volatile private var cancelled = false
++    @Volatile private var swipeCancelled = false
 +    @Volatile private var touchBaseY: Float? = null
 +    @Volatile private var volumeHintLow = false
 +
@@ -5081,6 +7062,7 @@ index 0000000..10a2215
 +    /** 取消：结束录音且不上屏（菜单入口没有手指可松，必须有这个出口）。 */
 +    fun cancel() {
 +        cancelled = true
++        swipeCancelled = true
 +        holding = false
 +    }
 +
@@ -5094,18 +7076,33 @@ index 0000000..10a2215
 +
 +    /** 按住说话时手指移动：上滑超过阈值取消输入（小米版同款）。 */
 +    fun onTouchMove(y: Float, density: Float) {
-+        if (!holding || cancelled) return
++        if (!holding) return
 +        val base = touchBaseY
 +        if (base == null) { touchBaseY = y; return }
-+        if (base - y > 56f * density) {
-+            cancelled = true
-+            mainHandler.post {
-+                cancelHint?.apply { text = "松开取消输入"; setTextColor(0xFFE5484D.toInt()) }
++        // 上滑取消、滑回来恢复（小米版同款）：误滑不用重说一遍。
++        val up = base - y > 56f * density
++        if (up == swipeCancelled) return
++        swipeCancelled = up
++        cancelled = up
++        mainHandler.post {
++            cancelHint?.apply {
++                text = if (up) "松开取消输入" else "上滑取消输入"
++                setTextColor(if (up) 0xFFE5484D.toInt() else PanelColors.current().sub)
 +            }
 +        }
 +    }
 +
 +    fun start(service: TrimeInputMethodService) {
++        if (holding || downloading) return // 防重入
++        if (!starting.compareAndSet(false, true)) return
++        try {
++            startInternal(service)
++        } finally {
++            starting.set(false)
++        }
++    }
++
++    private fun startInternal(service: TrimeInputMethodService) {
 +        if (ContextCompat.checkSelfPermission(service, Manifest.permission.RECORD_AUDIO)
 +            != PackageManager.PERMISSION_GRANTED
 +        ) {
@@ -5294,24 +7291,30 @@ index 0000000..10a2215
 +            val dt = if (lastFrameNs == 0L) 0.016f else ((nowNs - lastFrameNs) / 1e9f).coerceIn(0.001f, 0.05f)
 +            lastFrameNs = nowNs
 +            val dotHalf = 0.7f * d
-+            val maxHalf = height * 0.34f
++            val maxHalf = minOf(height * 0.34f, 34f * d) // 声纹总高64-72dp
 +            paint.style = Paint.Style.STROKE
-+            paint.strokeWidth = 1.6f * d
++            paint.strokeWidth = 1.1f * d // 线宽1.1dp
 +            for (i in 0 until count) {
 +                val t = i.toFloat() / (count - 1)
 +                val off = i - (count - 1) / 2f
 +                val band = bandLevels.getOrElse(i) { 0f }.coerceIn(0f, 1f)
-+                val target = dotHalf + band * maxHalf
++                // 两端包络收尾，弱段落回点
++                val envelope = 0.25f + 0.75f * kotlin.math.sin(Math.PI * t).toFloat()
++                val target = dotHalf + band * envelope * maxHalf
 +                // 阻尼弹簧：生长/回落连续过渡，静音时每根线缩回成点
 +                val stiffness = 260f; val damping = 26f
 +                val accel = (target - heights[i]) * stiffness - velocity[i] * damping
 +                velocity[i] += accel * dt
-+                heights[i] = (heights[i] + velocity[i] * dt).coerceAtLeast(dotHalf * 0.6f)
++                heights[i] = (heights[i] + velocity[i] * dt).coerceAtLeast(dotHalf) //弱段落回点不塌陷
 +                paint.color = barColors[i]
++                paint.alpha = if (band < 0.02f) 204 else 255 // 静默alpha0.8
 +                val x = x0 + span * t
 +                canvas.drawLine(x, cy - heights[i], x, cy + heights[i], paint)
 +            }
-+            postInvalidateOnAnimation()
++            // 静音且波形已落回点就停帧，别空转刷屏耗电；有声时 bandLevels 非零会再触发绘制
++            val active = bandLevels.any { it > 0.01f } ||
++                heights.any { it > dotHalf * 1.5f }
++            if (active) postInvalidateOnAnimation()
 +        }
 +        // 每根线的颜色只跟位置有关，预计算，别每帧现算。
 +        private val barColors = IntArray(count) { i ->
@@ -5356,7 +7359,7 @@ index 0000000..10a2215
 +                }
 +            }
 +            val title = TextView(service).apply {
-+                text = "倾听中..."; setTextColor(colors.sub); textSize = 16f
++                text = "倾听中..."; setTextColor(if (isDarkBg(colors)) 0xFFC9CDD4.toInt() else colors.sub); textSize = 14f
 +                gravity = Gravity.CENTER
 +                layoutParams = LinearLayout.LayoutParams(
 +                    LinearLayout.LayoutParams.MATCH_PARENT,
@@ -5371,10 +7374,10 @@ index 0000000..10a2215
 +            val vol = TextView(service).apply {
 +                // 截图里这行明显比标题小一圈（字高约标题的 55%），约 9sp 浅灰。
 +                text = "请提高说话音量..."; setTextColor(colors.hint); textSize = 9f
-+                gravity = Gravity.CENTER; visibility = View.INVISIBLE
++                gravity = Gravity.CENTER; visibility = View.VISIBLE //静音默认就显示请提高音量
 +            }
 +            val cancel = TextView(service).apply {
-+                text = "上滑取消输入"; setTextColor(colors.sub); textSize = 15f
++                text = "上滑取消输入"; setTextColor(if (isDarkBg(colors)) 0xFFC9CDD4.toInt() else colors.hint); textSize = 13f
 +                gravity = Gravity.CENTER
 +                layoutParams = LinearLayout.LayoutParams(
 +                    LinearLayout.LayoutParams.MATCH_PARENT,
@@ -5399,7 +7402,7 @@ index 0000000..10a2215
 +                        }
 +                    }
 +                    MotionEvent.ACTION_UP -> if (swipeCancel) cancel() else stop()
-+                    MotionEvent.ACTION_CANCEL -> stop()
++                    MotionEvent.ACTION_CANCEL -> cancel() //系统取消手势按取消处理，不上屏
 +                }
 +                true
 +            }
@@ -5421,7 +7424,7 @@ index 0000000..10a2215
 +                addView(panel)
 +                // 最后一排不被面板覆盖，只蒙一层浅色变淡（截图的浅框框，高约 52dp）
 +                addView(View(service).apply {
-+                    setBackgroundColor((colors.bg and 0x00FFFFFF) or 0xD9000000.toInt())
++                    setBackgroundColor((colors.bg and 0x00FFFFFF) or 0xF0000000.toInt()) // 末行蒙层alpha F0
 +                    layoutParams = FrameLayout.LayoutParams(
 +                        FrameLayout.LayoutParams.MATCH_PARENT, dp(52f),
 +                    ).apply { gravity = Gravity.BOTTOM }
@@ -5450,11 +7453,17 @@ index 0000000..10a2215
 +        if (holding) return
 +        holding = true
 +        cancelled = false
++        swipeCancelled = false
++        volumeHintLow = true //静音默认提示，每次录音重置状态
++        amplitude = 0f
++        bandLevels = FloatArray(57)
 +        touchBaseY = null
 +        showOverlay(service)
 +        thread {
 +            val rate = 16000
-+            val samples = ArrayList<Float>()
++            // 样本用FloatArray扩容，不用ArrayList<Float>装箱；只有录音线程碰它，无需同步
++            var sampleBuf = FloatArray(rate * 10)
++            var sampleSize = 0
 +            val lastTextRef = java.util.concurrent.atomic.AtomicReference("")
 +            val decodeExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
 +            var recorder: AudioRecord? = null
@@ -5482,7 +7491,7 @@ index 0000000..10a2215
 +                val decoding = java.util.concurrent.atomic.AtomicBoolean(false)
 +                while (holding) {
 +                    if (SystemClock.elapsedRealtime() >= deadline ||
-+                        synchronized(samples) { samples.size } >= rate * 60
++                        sampleSize >= rate * 60
 +                    ) {
 +                        hitCap = true
 +                        break
@@ -5495,12 +7504,13 @@ index 0000000..10a2215
 +                    }
 +                    if (n > 0) {
 +                        var peak = 0
-+                        synchronized(samples) {
-+                            for (i in 0 until n) {
-+                                samples.add(buf[i] / 32768f)
-+                                val a = kotlin.math.abs(buf[i].toInt())
-+                                if (a > peak) peak = a
-+                            }
++                        if (sampleSize + n > sampleBuf.size) {
++                            sampleBuf = sampleBuf.copyOf(maxOf(sampleBuf.size * 2, sampleSize + n))
++                        }
++                        for (i in 0 until n) {
++                            sampleBuf[sampleSize++] = buf[i] / 32768f
++                            val a = kotlin.math.abs(buf[i].toInt())
++                            if (a > peak) peak = a
 +                        }
 +                        // 噪声门：环境底噪峰值以下一律归零，没声音就是一条平的虚线点；
 +                        // 过门后按音量大小映射，声音越大波动越大。
@@ -5519,11 +7529,11 @@ index 0000000..10a2215
 +                        }
 +                    }
 +                    val now = System.currentTimeMillis()
-+                    val size = synchronized(samples) { samples.size }
++                    val size = sampleSize
 +                    if (now - lastDecodeAt > 600 && size > rate / 2 && !decoding.get()) {
 +                        lastDecodeAt = now
 +                        decoding.set(true)
-+                        val audio = synchronized(samples) { samples.toFloatArray() }
++                        val audio = sampleBuf.copyOf(sampleSize)
 +                        decodeExecutor.execute {
 +                            val text = runCatching { recognize(model, tokens, audio) }.getOrDefault("")
 +                            decoding.set(false)
@@ -5540,7 +7550,7 @@ index 0000000..10a2215
 +                }
 +                runCatching { rec.stop() }
 +                // 定稿：整段完整音频一次解码（同最初版本参数），不用增量预览结果
-+                val audio = synchronized(samples) { samples.toFloatArray() }
++                val audio = sampleBuf.copyOf(sampleSize)
 +                val text = if (audio.size >= rate / 4)
 +                    runCatching { recognize(model, tokens, audio) }.getOrDefault(lastTextRef.get())
 +                else lastTextRef.get()
@@ -5626,7 +7636,10 @@ index 0000000..10a2215
 +        return out
 +    }
 +
-+    private fun recognize(model: File, tokens: File, audio: FloatArray): String {
++    private fun recognize(model: File, tokens: File, audio: FloatArray): String =
++        synchronized(recognizeLock) { recognizeLocked(model, tokens, audio) }
++
++    private fun recognizeLocked(model: File, tokens: File, audio: FloatArray): String {
 +        val rec = recognizer ?: synchronized(this) {
 +            recognizer ?: OfflineRecognizer(
 +                config = OfflineRecognizerConfig(
@@ -5643,10 +7656,13 @@ index 0000000..10a2215
 +            ).also { recognizer = it }
 +        }
 +        val stream = rec.createStream()
-+        stream.acceptWaveform(audio, 16000)
-+        rec.decode(stream)
-+        val result = rec.getResult(stream)
-+        stream.release()
++        val result = try {
++            stream.acceptWaveform(audio, 16000)
++            rec.decode(stream)
++            rec.getResult(stream)
++        } finally {
++            stream.release()
++        }
 +        var text = result.text.replace(Regex("<\\|[^|]*\\|>"), "").trim()
 +        // 中英混说常见名字纠正
 +        val fixes = mapOf(
@@ -5660,15 +7676,12 @@ index 0000000..10a2215
 +}
 diff --git a/app/src/main/res/drawable/ic_bottom_clipboard_outline.xml b/app/src/main/res/drawable/ic_bottom_clipboard_outline.xml
 new file mode 100644
-index 0000000..36fb3bc
+index 0000000..cb8fc48
 --- /dev/null
 +++ b/app/src/main/res/drawable/ic_bottom_clipboard_outline.xml
-@@ -0,0 +1,24 @@
-+<!--
-+  ~ SPDX-FileCopyrightText: 2026 Rime community
-+  ~ SPDX-License-Identifier: GPL-3.0-or-later
-+  -->
-+
+@@ -0,0 +1,28 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- 底栏右：两个错开圆角方框57x57，后层左上露出，前框两条横线 -->
 +<vector xmlns:android="http://schemas.android.com/apk/res/android"
 +    android:width="24dp"
 +    android:height="24dp"
@@ -5676,29 +7689,32 @@ index 0000000..36fb3bc
 +    android:viewportHeight="24">
 +    <path
 +        android:fillColor="@android:color/transparent"
-+        android:pathData="M8,3h9a2,2 0,0 1,2 2v13a2,2 0,0 1,-2 2L8,20a2,2 0,0 1,-2 -2L6,5a2,2 0,0 1,2 -2z"
-+        android:strokeWidth="1.6"
-+        android:strokeColor="#ffffff" />
++        android:pathData="M7,2.5h9.5a2.5,2.5 0,0 1,2.5 2.5v2"
++        android:strokeWidth="1.8"
++        android:strokeColor="#ffffff"
++        android:strokeLineCap="round" />
 +    <path
 +        android:fillColor="@android:color/transparent"
-+        android:pathData="M5,7L4,7a1.5,1.5 0,0 0,-1.5 1.5L2.5,19A1.5,1.5 0,0 0,4 20.5h2"
-+        android:strokeWidth="1.6"
++        android:pathData="M2.5,7v9.5a2.5,2.5 0,0 0,2.5 2.5h2"
++        android:strokeWidth="1.8"
++        android:strokeColor="#ffffff"
++        android:strokeLineCap="round" />
++    <path
++        android:fillColor="@android:color/transparent"
++        android:pathData="M10,7h8.5a2.5,2.5 0,0 1,2.5 2.5L21,18a2.5,2.5 0,0 1,-2.5 2.5L10,20.5A2.5,2.5 0,0 1,7.5 18L7.5,9.5A2.5,2.5 0,0 1,10 7z"
++        android:strokeWidth="1.8"
 +        android:strokeColor="#ffffff" />
 +    <path
 +        android:fillColor="#ffffff"
-+        android:pathData="M9,9h7v1.5L9,10.5zM9,12.5h7V14L9,14zM9,16h4.5v1.5L9,17.5z" />
++        android:pathData="M11,12h6v1.7L11,13.7zM11,15.8h6v1.7L11,17.5z" />
 +</vector>
 diff --git a/app/src/main/res/drawable/ic_bottom_keyboard_outline.xml b/app/src/main/res/drawable/ic_bottom_keyboard_outline.xml
 new file mode 100644
-index 0000000..850a110
+index 0000000..faf8cc5
 --- /dev/null
 +++ b/app/src/main/res/drawable/ic_bottom_keyboard_outline.xml
-@@ -0,0 +1,19 @@
-+<!--
-+  ~ SPDX-FileCopyrightText: 2026 Rime community
-+  ~ SPDX-License-Identifier: GPL-3.0-or-later
-+  -->
-+
+@@ -0,0 +1,15 @@
++<!-- 底栏左：键盘轮廓58x52，后层/点阵照小米版 -->
 +<vector xmlns:android="http://schemas.android.com/apk/res/android"
 +    android:width="24dp"
 +    android:height="24dp"
@@ -5706,19 +7722,94 @@ index 0000000..850a110
 +    android:viewportHeight="24">
 +    <path
 +        android:fillColor="@android:color/transparent"
-+        android:pathData="M4,5h16a2,2 0,0 1,2 2v10a2,2 0,0 1,-2 2L4,19a2,2 0,0 1,-2 -2L2,7a2,2 0,0 1,2 -2z"
-+        android:strokeWidth="1.6"
++        android:pathData="M4,3.5h16a2,2 0,0 1,2 2v13a2,2 0,0 1,-2 2L4,20.5a2,2 0,0 1,-2 -2L2,5.5a2,2 0,0 1,2 -2z"
++        android:strokeWidth="1.7"
 +        android:strokeColor="#ffffff" />
 +    <path
 +        android:fillColor="#ffffff"
-+        android:pathData="M6,8h1.6v1.6L6,9.6zM9.2,8h1.6v1.6L9.2,9.6zM12.4,8H14v1.6h-1.6zM15.6,8h1.6v1.6h-1.6zM6,11h1.6v1.6L6,12.6zM9.2,11h1.6v1.6L9.2,12.6zM12.4,11H14v1.6h-1.6zM15.6,11h1.6v1.6h-1.6zM7.5,14.5h9V16h-9z" />
++        android:pathData="M5.8,7.2h1.7v1.7L5.8,8.9zM9.1,7.2h1.7v1.7L9.1,8.9zM12.4,7.2h1.7v1.7h-1.7zM15.7,7.2h1.7v1.7h-1.7zM5.8,10.8h1.7v1.7L5.8,12.5zM9.1,10.8h1.7v1.7L9.1,12.5zM12.4,10.8h1.7v1.7h-1.7zM15.7,10.8h1.7v1.7h-1.7zM7.3,15.2h9.4v1.7L7.3,16.9z" />
 +</vector>
+diff --git a/app/src/main/res/layout/toolbar.xml b/app/src/main/res/layout/toolbar.xml
+index e606b00..e859355 100644
+--- a/app/src/main/res/layout/toolbar.xml
++++ b/app/src/main/res/layout/toolbar.xml
+@@ -16,7 +16,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
+         android:id="@+id/toolbar"
+         android:layout_width="match_parent"
+         android:layout_height="wrap_content"
++        android:minHeight="64dp"
+         android:background="@color/colorPrimary"
+-        android:theme="@style/ThemeOverlay.AppCompat.Dark.ActionBar"
++        app:titleTextColor="@color/toolbarForegroundColor"
++        app:subtitleTextColor="@color/toolbarForegroundColor"
++        android:theme="@style/ToolbarOverlay"
+         app:popupTheme="@style/ThemeOverlay.AppCompat.DayNight" />
+ </com.google.android.material.appbar.AppBarLayout>
+diff --git a/app/src/main/res/values-night/colors.xml b/app/src/main/res/values-night/colors.xml
+index b438619..2084fcb 100644
+--- a/app/src/main/res/values-night/colors.xml
++++ b/app/src/main/res/values-night/colors.xml
+@@ -9,4 +9,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
+ <resources>
+     <color name="colorAccent">#0A7CB2</color>
+     <color name="colorAccentDark">#28566d</color>
++    <color name="colorPrimary">#1E1E22</color>
++    <color name="colorPrimaryDark">#141416</color>
++    <color name="toolbarForegroundColor">#F2F2F5</color>
+ </resources>
+diff --git a/app/src/main/res/values-zh-rCN/strings.xml b/app/src/main/res/values-zh-rCN/strings.xml
+index 785df7c..a355af7 100644
+--- a/app/src/main/res/values-zh-rCN/strings.xml
++++ b/app/src/main/res/values-zh-rCN/strings.xml
+@@ -8,7 +8,7 @@
+ <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+     <!-- 输入法平台名称  -->
+     <string name="app_name_release">同文输入法</string>
+-    <string name="app_name_debug">同文输入法（调试）</string>
++    <string name="app_name_debug">同文输入法</string>
+     <string name="qq_group_1">同文 QQ 群 1</string>
+     <string name="qq_group_2">同文 QQ 群 2</string>
+     <string name="rime_qq_group">中州韵 QQ 群</string>
+diff --git a/app/src/main/res/values/colors.xml b/app/src/main/res/values/colors.xml
+index 66a970c..2d6c82d 100644
+--- a/app/src/main/res/values/colors.xml
++++ b/app/src/main/res/values/colors.xml
+@@ -16,10 +16,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
+     <color name="grey_700">#616161</color>
+ 
+     <!-- 本色彩方案取自 Rime 官网（https://rime.im） -->
+-    <color name="colorPrimary">#37393C</color> <!-- 浅主题色 -->
+-    <color name="colorPrimaryDark">#2D2F30</color> <!-- 深主题色 -->
++    <color name="colorPrimary">#EEEFF3</color> <!-- 顶栏浅色化，与键盘底色一致 -->
++    <color name="colorPrimaryDark">#DDE2E8</color>
+     <color name="colorAccent">#009BD1</color>  <!-- 浅强调色 -->
+     <color name="colorAccentDark">#317086</color> <!-- 深强调色 -->
+ 
+-    <color name="toolbarForegroundColor">#FFFFFF</color>  <!-- 工具栏前景色 -->
++    <color name="toolbarForegroundColor">#161616</color>  <!-- 工具栏前景色 -->
+ </resources>
+diff --git a/app/src/main/res/values/themes.xml b/app/src/main/res/values/themes.xml
+index 7fc58e0..710ea72 100644
+--- a/app/src/main/res/values/themes.xml
++++ b/app/src/main/res/values/themes.xml
+@@ -14,5 +14,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
+         <item name="android:colorAccent" >@color/colorAccent</item>
+     </style>
+ 
++    <!-- 浅色顶栏：菜单图标跟前景色走，不再白图标贴浅底看不见 -->
++    <style name="ToolbarOverlay" parent="ThemeOverlay.AppCompat.ActionBar">
++        <item name="colorControlNormal">@color/toolbarForegroundColor</item>
++        <item name="android:textColorPrimary">@color/toolbarForegroundColor</item>
++    </style>
++
+     <style name="Theme.DialogTheme" parent="@android:style/Theme.DeviceDefault.Light.Dialog" />
+ </resources>
 diff --git a/app/src/test/java/com/osfans/trime/screenshot/KeyboardScreenshotTest.kt b/app/src/test/java/com/osfans/trime/screenshot/KeyboardScreenshotTest.kt
 new file mode 100644
-index 0000000..3528789
+index 0000000..f18aa6a
 --- /dev/null
 +++ b/app/src/test/java/com/osfans/trime/screenshot/KeyboardScreenshotTest.kt
-@@ -0,0 +1,381 @@
+@@ -0,0 +1,549 @@
 +package com.osfans.trime.screenshot
 +
 +import android.app.Activity
@@ -5744,6 +7835,17 @@ index 0000000..3528789
 +import com.osfans.trime.daemon.RimeDaemon
 +import com.osfans.trime.daemon.RimeSession
 +import com.osfans.trime.data.db.CollectionHelper
++import com.osfans.trime.data.db.DatabaseBean
++import com.osfans.trime.ime.bar.ui.ToolButton
++import com.osfans.trime.ime.keyboard.KeyView
++import com.osfans.trime.ime.popup.PopupDelegate
++import com.osfans.trime.ime.symbol.LiquidWindow
++import com.osfans.trime.ime.window.BoardWindowManager
++import com.osfans.trime.ui.main.MainActivity
++import com.osfans.trime.ui.main.MainViewModel
++import com.osfans.trime.ui.setup.SetupActivity
++import org.kodein.di.direct
++import org.kodein.di.instance
 +import com.osfans.trime.data.prefs.AppPrefs
 +import com.osfans.trime.data.theme.ColorManager
 +import com.osfans.trime.data.theme.ThemeTestSupport
@@ -5751,6 +7853,8 @@ index 0000000..3528789
 +import com.osfans.trime.ime.core.TrimeInputMethodService
 +import com.osfans.trime.util.KeyboardSelectPanel
 +import com.osfans.trime.util.MenuPanel
++import com.osfans.trime.util.MyPage
++import com.osfans.trime.data.db.ClipboardHelper
 +import com.osfans.trime.util.TranslateBar
 +import com.osfans.trime.util.VoiceInput
 +import kotlinx.coroutines.CoroutineScope
@@ -5829,10 +7933,12 @@ index 0000000..3528789
 +    }
 +
 +    private inner class FakeApi : RimeApi {
++        val options = mutableMapOf<String, Boolean>("simplification" to true)
 +        override val messageFlow: SharedFlow<RimeMessage<*>> = MutableSharedFlow()
 +        override val isReady = true
 +        override val schemaCached = fakeSchema()
-+        override val statusCached = StatusProto(isComposing = false, isAsciiMode = false)
++        override val statusCached: StatusProto
++            get() = StatusProto(isComposing = false, isAsciiMode = options["ascii_mode"] ?: false)
 +        override val compositionCached = CompositionProto()
 +        override val hasMenu = false
 +        override val paging = false
@@ -5857,10 +7963,13 @@ index 0000000..3528789
 +        override suspend fun commitComposition() = true
 +        override suspend fun clearComposition() {}
 +        override suspend fun getRawInput() = ""
-+        override suspend fun setRuntimeOption(option: String, value: Boolean) {}
-+        override suspend fun getRuntimeOption(option: String) = false
++        override suspend fun setRuntimeOption(option: String, value: Boolean) { options[option] = value }
++        override suspend fun getRuntimeOption(option: String) = options[option] ?: false
 +        override suspend fun setNullInputType(value: Boolean) {}
-+        override suspend fun getCandidates(startIndex: Int, limit: Int) = arrayOf<CandidateProto>()
++        override suspend fun getCandidates(startIndex: Int, limit: Int): Array<CandidateProto> {
++            val all = (1..60).map { CandidateProto("候选$it", "", "$it") }
++            return all.drop(startIndex).take(limit).toTypedArray()
++        }
 +        override suspend fun setCandidatePagingMode(enabled: Boolean) {}
 +    }
 +
@@ -6000,12 +8109,24 @@ index 0000000..3528789
 +        idle()
 +    }
 +
++    private fun layoutHost(height: Int = H) {
++        idle()
++        host.measure(View.MeasureSpec.makeMeasureSpec(W, View.MeasureSpec.EXACTLY),
++            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
++        host.layout(0, 0, W, height); idle()
++    }
++    private fun View.walk(): List<View> {
++        val out = mutableListOf(this)
++        if (this is android.view.ViewGroup) for (i in 0 until childCount) out += getChildAt(i).walk()
++        return out
++    }
++
 +    private fun switchToDark() {
 +        val scope = ColorManager.currentScope()!!
 +        val dark = scope.theme.presetColorSchemes["mi_dark"]!!
 +        // ColorScheme 是 Map 的 typealias，internal 方法名带模块后缀，按前缀找
 +        scope.javaClass.declaredMethods
-+            .first { it.name.startsWith("updateScheme") }
++            .first { it.name.startsWith("updateScheme") && it.parameterCount == 1 && it.parameterTypes[0].isAssignableFrom(dark.javaClass) }
 +            .apply { isAccessible = true }.invoke(scope, dark)
 +        // 真机切方案走 ColorManager 会 bump generation，Key 的颜色缓存靠它失效；
 +        // 测试里手动 bump，否则键面还停在浅色缓存。
@@ -6038,8 +8159,10 @@ index 0000000..3528789
 +                ),
 +            ),
 +        )
-+        shot("02-candidate")
++        shot("02-candidate") // 候选容器固定高，与主键盘同高
 +
++        inputView.handleMessageForTest(RimeMessage.CompositionMessage(CompositionProto()))
++        inputView.handleMessageForTest(RimeMessage.BulkCandidatesMessage(Candidates.Bulk(total=0, highlighted=0, candidates=arrayOf())))
 +        inputView.switchKeyboard("number")
 +        shot("03-number")
 +
@@ -6075,10 +8198,106 @@ index 0000000..3528789
 +        VoiceInput.showOverlay(service)
 +        shot("09-voice-silence")
 +        VoiceInput.bandLevels = FloatArray(57) { i -> (0.25f + 0.7f * kotlin.math.abs(kotlin.math.sin(i * 0.55f))) }
-+        idle()
++        // 声纹弹簧要几帧才长起来，等它落定再拍（只 idle 一帧拍到的是静音点线）
++        repeat(20) { idle(); Thread.sleep(30) }
 +        shot("10-voice-speaking")
 +        VoiceInput.dismissForFinish()
 +
++        // v25 扩覆盖：英文/9键/符号子页/编辑键盘/菜单下半屏
++        inputView.switchKeyboard("letter")
++        waitAsync(); idle()
++        shot("16-english")
++        inputView.switchKeyboard("9jian")
++        shot("17-t9")
++        inputView.switchKeyboard("sym_mi_cn")
++        shot("18-symbol-cn")
++        inputView.switchKeyboard("sym_mi_en")
++        shot("19-symbol-en")
++        inputView.switchKeyboard("sym_mi_url")
++        shot("20-symbol-url")
++        inputView.switchKeyboard("edit")
++        shot("21-edit")
++        inputView.switchKeyboard("default")
++        MenuPanel.toggle(service)
++        shot("22-menu-full")
++        MenuPanel.dismiss()
++        inputView.showClipboard(0)
++        waitAsync()
++        shot("23-clipboard")
++
++
++        // v26 补覆盖：表情各页/长按弹窗/候选展开/翻译有字/常用语有内容/菜单下半屏/设置页
++        inputView.switchKeyboard("default")
++        inputView.handleMessageForTest(RimeMessage.CompositionMessage(CompositionProto()))
++        inputView.handleMessageForTest(RimeMessage.BulkCandidatesMessage(Candidates.Bulk(total=0, highlighted=0, candidates=arrayOf())))
++        File(app.filesDir, "symbol_history").writeText("😂\n(≧▽≦)\n❤\n👍")
++        val wm = inputView.di.direct.instance<BoardWindowManager>()
++        val liquid = inputView.di.direct.instance<LiquidWindow>()
++        wm.attachWindow(LiquidWindow)
++        val liquidNames = listOf("history","emoji","hand","people","animal","food","travel","activity","object","symbol","ywz","cn","ascii","url","special","math","unit","pinyin","list")
++        for (i in liquidNames.indices) { liquid.setDataByIndex(i); idle(); shot("27-liquid-" + liquidNames[i]) }
++        inputView.switchKeyboard("default"); layoutHost()
++        val popupKeys = host.walk().filterIsInstance<KeyView>().filter { it.hasPopup }
++        if (popupKeys.isNotEmpty()) { popupKeys[0].performLongClick(); idle(); shot("28-popup-comma")
++            inputView.di.direct.instance<PopupDelegate>().dismissAll() }
++        if (popupKeys.size > 1) { layoutHost(); popupKeys[1].performLongClick(); idle(); shot("29-popup-period")
++            inputView.di.direct.instance<PopupDelegate>().dismissAll() }
++        // 候选展开
++        inputView.handleMessageForTest(RimeMessage.CompositionMessage(CompositionProto(2,2,0,2,"ta","他")))
++        inputView.handleMessageForTest(RimeMessage.BulkCandidatesMessage(Candidates.Bulk(total=60, highlighted=0,
++            candidates=(1..8).map { CandidateProto("候选$it","","$it") }.toTypedArray())))
++        layoutHost(); waitAsync(); layoutHost()
++        shot("30-candidate-many")
++        val unroll = host.walk().firstOrNull { it.contentDescription == "展开候选" && it.visibility == View.VISIBLE }
++        if (unroll != null) { runCatching { unroll.performClick(); waitAsync(); shot("31-candidates-unrolled") }.onFailure { println("UNROLL FAILED: $it"); it.printStackTrace() } }
++        inputView.switchKeyboard("default")
++        inputView.handleMessageForTest(RimeMessage.CompositionMessage(CompositionProto()))
++        inputView.handleMessageForTest(RimeMessage.BulkCandidatesMessage(Candidates.Bulk(total=0, highlighted=0, candidates=arrayOf())))
++        TranslateBar.toggle(service)
++        TranslateBar.capture("明天上午十点开会，别忘了带合同")
++        shot("32-translate-text", H + (56 * DENSITY).toInt())
++        TranslateBar.showResult(service, "Meeting at ten tomorrow morning, do not forget the contract")
++        shot("41-translate-result", H + (120 * DENSITY).toInt())
++        TranslateBar.dismiss()
++        runBlocking {
++            CollectionHelper.deleteAll(skipPinned = false)
++            listOf("谢谢你的帮助","稍后回复你","地址发我一下","好的，收到","路上注意安全").forEachIndexed { i, t ->
++                CollectionHelper.insert(DatabaseBean(text=t, pinned=i==0, time=System.currentTimeMillis()-i*1000))
++            }
++        }
++        inputView.showClipboard(1); waitAsync(); shot("33-common-phrases-data")
++        inputView.switchKeyboard("default")
++        MenuPanel.toggle(service); layoutHost()
++        val sv = host.walk().filterIsInstance<android.widget.ScrollView>().firstOrNull { it.isShown }
++        if (sv != null) { val max = (sv.getChildAt(0).height - sv.height).coerceAtLeast(0); sv.scrollTo(0, max); idle() }
++        shot("34-menu-bottom")
++        MenuPanel.dismiss()
++        // v27：我的（账号+输入统计+每日报告）/ 剪贴板双标签
++        val statsPrefs = app.getSharedPreferences("input_stats", Context.MODE_PRIVATE)
++        val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
++        val cal = java.util.Calendar.getInstance()
++        val ed = statsPrefs.edit().putLong("total", 128456L)
++            .putString("first_day", "2026-12-24")
++        val seedCounts = listOf(326L, 512L, 289L, 640L, 198L, 455L, 720L)
++        for (c in seedCounts) {
++            ed.putLong("day_" + fmt.format(cal.time), c)
++            cal.add(java.util.Calendar.DAY_OF_YEAR, -1)
++        }
++        ed.commit()
++        MyPage.show(service); waitAsync(); shot("36-my-page")
++        MyPage.dismiss()
++        runCatching { ClipboardHelper.init(app) }
++        runBlocking {
++            runCatching {
++                ClipboardHelper.deleteAll(skipUnpinned = false)
++                listOf("明天上午十点开会", "https://example.com/abc", "地址：南昌市红谷滩区")
++                    .forEachIndexed { i, t ->
++                        ClipboardHelper.insert(DatabaseBean(text = t, time = System.currentTimeMillis() - i * 60000))
++                    }
++            }
++        }
++        inputView.showClipboard(0); waitAsync(); shot("37-clipboard-tabs")
++        inputView.switchKeyboard("default")
 +        // 深色模式：主键盘/菜单/翻译/常用语/符号面板都要是深色
 +        switchToDark()
 +        inputView.switchKeyboard("default")
@@ -6098,5 +8317,45 @@ index 0000000..3528789
 +
 +        inputView.switchKeyboard("sym_mi_common")
 +        shot("15-dark-symbol")
++        inputView.switchKeyboard("number")
++        shot("24-dark-number")
++        KeyboardSelectPanel.toggle(service)
++        shot("25-dark-keyboard-select")
++        KeyboardSelectPanel.dismiss()
++        inputView.switchKeyboard("default")
++        VoiceInput.showOverlay(service)
++        shot("26-dark-voice")
++        VoiceInput.dismissForFinish()
++        layoutHost()
++        val darkPopupKeys = host.walk().filterIsInstance<KeyView>().filter { it.hasPopup }
++        if (darkPopupKeys.isNotEmpty()) { darkPopupKeys[0].performLongClick(); idle(); shot("38-dark-popup")
++            inputView.di.direct.instance<PopupDelegate>().dismissAll() }
++        MyPage.show(service); waitAsync(); shot("39-dark-my-page")
++        MyPage.dismiss()
++        // 深色候选展开
++        inputView.handleMessageForTest(RimeMessage.CompositionMessage(CompositionProto(2,2,0,2,"ta","他")))
++        inputView.handleMessageForTest(RimeMessage.BulkCandidatesMessage(Candidates.Bulk(total=60, highlighted=0,
++            candidates=(1..8).map { CandidateProto("候选$it","","$it") }.toTypedArray())))
++        layoutHost(); waitAsync(); layoutHost()
++        val darkUnroll = host.walk().firstOrNull { it.contentDescription == "展开候选" && it.visibility == View.VISIBLE }
++        if (darkUnroll != null) { runCatching { darkUnroll.performClick(); waitAsync(); shot("40-dark-candidates-unrolled") } }
++        // 设置页
++        runCatching {
++            SetupActivity::class.java.getDeclaredField("shown").apply{isAccessible=true}.setBoolean(null,true)
++            @Suppress("UNCHECKED_CAST")
++            val sessions2 = RimeDaemon::class.java.getDeclaredField("sessions").apply{isAccessible=true}
++                .get(RimeDaemon) as MutableMap<String, RimeSession>
++            sessions2[MainViewModel::class.java.name] = FakeSession(FakeApi())
++            Shadows.shadowOf(app).grantPermissions("android.permission.POST_NOTIFICATIONS")
++            val act = Robolectric.buildActivity(MainActivity::class.java).setup().get()
++            applyPhoneMetrics(act); idle()
++            val decor = act.window.decorView
++            decor.measure(View.MeasureSpec.makeMeasureSpec(W, View.MeasureSpec.EXACTLY),
++                View.MeasureSpec.makeMeasureSpec(2048, View.MeasureSpec.EXACTLY))
++            decor.layout(0,0,W,2048); idle()
++            decor.captureRoboImage(File(OUT, "35-settings.png"))
++            println("SHOT 35-settings")
++        }.onFailure { println("SETTINGS SHOT FAILED: $it"); it.printStackTrace() }
++
 +    }
 +}

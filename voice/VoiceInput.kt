@@ -79,6 +79,14 @@ object VoiceInput {
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
+
+    private fun isDarkBg(colors: PanelColors): Boolean {
+        val c = colors.bg
+        return (0.299 * Color.red(c) + 0.587 * Color.green(c) + 0.114 * Color.blue(c)) < 128
+    }
+
+    private val recognizeLock = Any()
+    private val starting = java.util.concurrent.atomic.AtomicBoolean(false)
     @Volatile private var recognizer: OfflineRecognizer? = null
     @Volatile private var downloading = false
     @Volatile private var holding = false
@@ -152,6 +160,16 @@ object VoiceInput {
     }
 
     fun start(service: TrimeInputMethodService) {
+        if (holding || downloading) return // 防重入
+        if (!starting.compareAndSet(false, true)) return
+        try {
+            startInternal(service)
+        } finally {
+            starting.set(false)
+        }
+    }
+
+    private fun startInternal(service: TrimeInputMethodService) {
         if (ContextCompat.checkSelfPermission(service, Manifest.permission.RECORD_AUDIO)
             != PackageManager.PERMISSION_GRANTED
         ) {
@@ -340,20 +358,23 @@ object VoiceInput {
             val dt = if (lastFrameNs == 0L) 0.016f else ((nowNs - lastFrameNs) / 1e9f).coerceIn(0.001f, 0.05f)
             lastFrameNs = nowNs
             val dotHalf = 0.7f * d
-            val maxHalf = height * 0.34f
+            val maxHalf = minOf(height * 0.34f, 34f * d) // 声纹总高64-72dp
             paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 1.6f * d
+            paint.strokeWidth = 1.1f * d // 线宽1.1dp
             for (i in 0 until count) {
                 val t = i.toFloat() / (count - 1)
                 val off = i - (count - 1) / 2f
                 val band = bandLevels.getOrElse(i) { 0f }.coerceIn(0f, 1f)
-                val target = dotHalf + band * maxHalf
+                // 两端包络收尾，弱段落回点
+                val envelope = 0.25f + 0.75f * kotlin.math.sin(Math.PI * t).toFloat()
+                val target = dotHalf + band * envelope * maxHalf
                 // 阻尼弹簧：生长/回落连续过渡，静音时每根线缩回成点
                 val stiffness = 260f; val damping = 26f
                 val accel = (target - heights[i]) * stiffness - velocity[i] * damping
                 velocity[i] += accel * dt
                 heights[i] = (heights[i] + velocity[i] * dt).coerceAtLeast(dotHalf) //弱段落回点不塌陷
                 paint.color = barColors[i]
+                paint.alpha = if (band < 0.02f) 204 else 255 // 静默alpha0.8
                 val x = x0 + span * t
                 canvas.drawLine(x, cy - heights[i], x, cy + heights[i], paint)
             }
@@ -405,7 +426,7 @@ object VoiceInput {
                 }
             }
             val title = TextView(service).apply {
-                text = "倾听中..."; setTextColor(colors.sub); textSize = 16f
+                text = "倾听中..."; setTextColor(if (isDarkBg(colors)) 0xFFC9CDD4.toInt() else colors.sub); textSize = 14f
                 gravity = Gravity.CENTER
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
@@ -423,7 +444,7 @@ object VoiceInput {
                 gravity = Gravity.CENTER; visibility = View.VISIBLE //静音默认就显示请提高音量
             }
             val cancel = TextView(service).apply {
-                text = "上滑取消输入"; setTextColor(colors.sub); textSize = 15f
+                text = "上滑取消输入"; setTextColor(if (isDarkBg(colors)) 0xFFC9CDD4.toInt() else colors.hint); textSize = 13f
                 gravity = Gravity.CENTER
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
@@ -470,7 +491,7 @@ object VoiceInput {
                 addView(panel)
                 // 最后一排不被面板覆盖，只蒙一层浅色变淡（截图的浅框框，高约 52dp）
                 addView(View(service).apply {
-                    setBackgroundColor((colors.bg and 0x00FFFFFF) or 0xD9000000.toInt())
+                    setBackgroundColor((colors.bg and 0x00FFFFFF) or 0xF0000000.toInt()) // 末行蒙层alpha F0
                     layoutParams = FrameLayout.LayoutParams(
                         FrameLayout.LayoutParams.MATCH_PARENT, dp(52f),
                     ).apply { gravity = Gravity.BOTTOM }
@@ -507,7 +528,9 @@ object VoiceInput {
         showOverlay(service)
         thread {
             val rate = 16000
-            val samples = ArrayList<Float>()
+            // 样本用FloatArray扩容，不用ArrayList<Float>装箱；只有录音线程碰它，无需同步
+            var sampleBuf = FloatArray(rate * 10)
+            var sampleSize = 0
             val lastTextRef = java.util.concurrent.atomic.AtomicReference("")
             val decodeExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
             var recorder: AudioRecord? = null
@@ -535,7 +558,7 @@ object VoiceInput {
                 val decoding = java.util.concurrent.atomic.AtomicBoolean(false)
                 while (holding) {
                     if (SystemClock.elapsedRealtime() >= deadline ||
-                        synchronized(samples) { samples.size } >= rate * 60
+                        sampleSize >= rate * 60
                     ) {
                         hitCap = true
                         break
@@ -548,12 +571,13 @@ object VoiceInput {
                     }
                     if (n > 0) {
                         var peak = 0
-                        synchronized(samples) {
-                            for (i in 0 until n) {
-                                samples.add(buf[i] / 32768f)
-                                val a = kotlin.math.abs(buf[i].toInt())
-                                if (a > peak) peak = a
-                            }
+                        if (sampleSize + n > sampleBuf.size) {
+                            sampleBuf = sampleBuf.copyOf(maxOf(sampleBuf.size * 2, sampleSize + n))
+                        }
+                        for (i in 0 until n) {
+                            sampleBuf[sampleSize++] = buf[i] / 32768f
+                            val a = kotlin.math.abs(buf[i].toInt())
+                            if (a > peak) peak = a
                         }
                         // 噪声门：环境底噪峰值以下一律归零，没声音就是一条平的虚线点；
                         // 过门后按音量大小映射，声音越大波动越大。
@@ -572,11 +596,11 @@ object VoiceInput {
                         }
                     }
                     val now = System.currentTimeMillis()
-                    val size = synchronized(samples) { samples.size }
+                    val size = sampleSize
                     if (now - lastDecodeAt > 600 && size > rate / 2 && !decoding.get()) {
                         lastDecodeAt = now
                         decoding.set(true)
-                        val audio = synchronized(samples) { samples.toFloatArray() }
+                        val audio = sampleBuf.copyOf(sampleSize)
                         decodeExecutor.execute {
                             val text = runCatching { recognize(model, tokens, audio) }.getOrDefault("")
                             decoding.set(false)
@@ -593,7 +617,7 @@ object VoiceInput {
                 }
                 runCatching { rec.stop() }
                 // 定稿：整段完整音频一次解码（同最初版本参数），不用增量预览结果
-                val audio = synchronized(samples) { samples.toFloatArray() }
+                val audio = sampleBuf.copyOf(sampleSize)
                 val text = if (audio.size >= rate / 4)
                     runCatching { recognize(model, tokens, audio) }.getOrDefault(lastTextRef.get())
                 else lastTextRef.get()
@@ -679,7 +703,10 @@ object VoiceInput {
         return out
     }
 
-    private fun recognize(model: File, tokens: File, audio: FloatArray): String {
+    private fun recognize(model: File, tokens: File, audio: FloatArray): String =
+        synchronized(recognizeLock) { recognizeLocked(model, tokens, audio) }
+
+    private fun recognizeLocked(model: File, tokens: File, audio: FloatArray): String {
         val rec = recognizer ?: synchronized(this) {
             recognizer ?: OfflineRecognizer(
                 config = OfflineRecognizerConfig(
@@ -696,10 +723,13 @@ object VoiceInput {
             ).also { recognizer = it }
         }
         val stream = rec.createStream()
-        stream.acceptWaveform(audio, 16000)
-        rec.decode(stream)
-        val result = rec.getResult(stream)
-        stream.release()
+        val result = try {
+            stream.acceptWaveform(audio, 16000)
+            rec.decode(stream)
+            rec.getResult(stream)
+        } finally {
+            stream.release()
+        }
         var text = result.text.replace(Regex("<\\|[^|]*\\|>"), "").trim()
         // 中英混说常见名字纠正
         val fixes = mapOf(

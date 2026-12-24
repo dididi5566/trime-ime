@@ -54,12 +54,13 @@ class PopupEntryUi(
     private val popupBackground = GradientDrawable().apply {
         cornerRadius = radius
         setColor(scope.colors.popupBackColor)
+        setStroke(ctx.dp(1), scope.colors.keySymbolColor)
     }
 
     override val root = constraintLayout {
         background = popupBackground
         outlineProvider = ViewOutlineProvider.BACKGROUND
-        elevation = dp(6f)
+        elevation = dp(8f)
         add(
             textView,
             lParams(wrapContent, keyHeight) {
@@ -79,6 +80,7 @@ class PopupEntryUi(
     /** Re-applies the scheme colors, as pooled popups outlive scheme switches. */
     fun refreshColors() {
         popupBackground.setColor(scope.colors.popupBackColor)
+        popupBackground.setStroke(ctx.dp(1), scope.colors.keySymbolColor)
         textView.setTextColor(scope.colors.popupTextColor)
         imageView.drawable?.colorFilter =
             PorterDuffColorFilter(scope.colors.popupTextColor, PorterDuff.Mode.SRC_IN)

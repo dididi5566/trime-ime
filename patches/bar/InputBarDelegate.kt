@@ -292,6 +292,12 @@ class InputBarDelegate(override val di: DI) :
     }
 
     override fun onWindowAttached(window: BoardWindow) {
+        // 剪贴板/常用语页头中心y91（原图）：栏加高到78dp，标题居中落91
+        view.layoutParams?.let { lp -> view.layoutParams = lp.apply {
+            height = context.dp(
+                if (window is com.osfans.trime.ime.clipboard.ClipboardWindow) 78 else themedHeight,
+            )
+        } }
         if (window is BoardWindow.BarBoardWindow) {
             tabUi.setTitle(window.title)
             window.onCreateBarView()?.let { tabUi.addExternal(it, window.showTitle) }
@@ -303,6 +309,7 @@ class InputBarDelegate(override val di: DI) :
     }
 
     override fun onWindowDetached(window: BoardWindow) {
+        view.layoutParams?.let { lp -> view.layoutParams = lp.apply { height = context.dp(themedHeight) } }
         barStateMachine.push(QuickBarStateMachine.TransitionEvent.WindowDetached)
     }
 

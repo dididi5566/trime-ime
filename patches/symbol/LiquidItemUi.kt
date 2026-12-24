@@ -32,14 +32,15 @@ class LiquidItemUi(
         isClickable = false
         isFocusable = false
         background = null
-        textSize = theme.style.keyTextSize
+        textSize = 24f // 表情字形放大（固定栏另设16）
         typeface = theme.fonts.key
-        setPaddingDp(8, 4, 8, 4)
+        setPaddingDp(6, 5, 6, 5)
         setTextColor(scope.colors.keyTextColor)
     }
 
     private val content = constraintLayout {
         background = null // 表情格不套白卡，照常用输入法平铺
+
         add(
             mainText,
             lParams(wrapContent, wrapContent) {
@@ -49,12 +50,14 @@ class LiquidItemUi(
     }
 
     override val root = view(::GestureFrame) {
+        minimumHeight = dp(47) // 4行整除网格区(201dp)，底部不露半行
         add(content, lParams(matchParent, matchParent))
     }
 
     var asKey: Boolean = false
         set(value) {
             field = value
+            if (value) root.minimumHeight = 0 // 固定栏高46dp，不能被行高撑破
             refreshColors()
         }
 

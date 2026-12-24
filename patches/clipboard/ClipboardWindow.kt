@@ -110,6 +110,14 @@ class ClipboardWindow(di: DI, private val initialTab: Int = 0) : BoardWindow.Bar
                 }
             }
 
+            override fun onPin(id: Int) {
+                service.lifecycleScope.launch { CollectionHelper.pin(id) }
+            }
+
+            override fun onUnpin(id: Int) {
+                service.lifecycleScope.launch { CollectionHelper.unpin(id) }
+            }
+
             override val enableCollection: Boolean = false
         }
     }
@@ -252,8 +260,13 @@ class ClipboardWindow(di: DI, private val initialTab: Int = 0) : BoardWindow.Bar
         }
         clipboardBeansAdapter.addLoadStateListener { states ->
             val done = states.refresh is androidx.paging.LoadState.NotLoading
-            clipEmptyView.visibility =
-                if (done && clipboardBeansAdapter.itemCount == 0) View.VISIBLE else View.GONE
+            val empty = done && clipboardBeansAdapter.itemCount == 0
+            clipEmptyView.visibility = if (empty) View.VISIBLE else View.GONE
+            // 空剪贴板隐藏「清空」
+            if (!phrasesOnly) {
+                titleUi.addButton.visibility =
+                    if (clipboardBeansAdapter.itemCount == 0) View.INVISIBLE else View.VISIBLE
+            }
         }
         clipboardBeansAdapter.registerAdapterDataObserver(
             object : androidx.recyclerview.widget.RecyclerView.AdapterDataObserver() {
@@ -261,11 +274,14 @@ class ClipboardWindow(di: DI, private val initialTab: Int = 0) : BoardWindow.Bar
                 override fun onItemRangeInserted(positionStart: Int, itemCount: Int) = syncClipEmpty()
                 override fun onItemRangeRemoved(positionStart: Int, itemCount: Int) = syncClipEmpty()
                 private fun syncClipEmpty() {
-                    // 有数据立刻藏空提示；删到空时靠 LoadState 重新判定显示。
                     if (clipboardBeansAdapter.itemCount > 0) {
                         clipEmptyView.visibility = View.GONE
                     } else {
                         clipEmptyView.visibility = View.VISIBLE
+                    }
+                    if (!phrasesOnly) {
+                        titleUi.addButton.visibility =
+                            if (clipboardBeansAdapter.itemCount == 0) View.INVISIBLE else View.VISIBLE
                     }
                 }
             },
@@ -290,6 +306,8 @@ class ClipboardWindow(di: DI, private val initialTab: Int = 0) : BoardWindow.Bar
         }
         titleUi.setTabs(phrasesOnly, currentTab)
         titleUi.setActionMode(currentTab == 1)
+        // setActionMode 会把「清空」重置为可见；空剪贴板先藏，数据加载后由监听同步。
+        if (!phrasesOnly) titleUi.addButton.visibility = View.INVISIBLE
         titleUi.onTabSelected = { /* 单页无标签可切换 */ }
         titleUi.backButton.setOnClickListener {
             windowManager.attachWindow(KeyboardWindow)
