@@ -48,8 +48,9 @@ private class LockIconView(context: Context, private val color: Int) : View(cont
             shackle.lineTo(16f, 11f)
             shackle.moveTo(8f, 9.5f); shackle.lineTo(8f, 11f)
         } else {
-            shackle.addArc(RectF(8f, 3.5f, 16f, 12.5f), 180f, 235f)
-            shackle.moveTo(8f, 8f); shackle.lineTo(8f, 11f)
+            // 开锁：锁梁右端抬起、与锁体留明显缺口（原图）
+            shackle.addArc(RectF(8f, 3f, 16f, 12f), 180f, 180f)
+            shackle.moveTo(8f, 7.5f); shackle.lineTo(8f, 11f)
         }
         c.drawPath(shackle, paint)
         c.restore()
@@ -82,7 +83,7 @@ fun createSymbolSideBar(
     // 分类块：4 项占 3 行高，整块圆角，选中项加深
     val block = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        layoutParams = LinearLayout.LayoutParams(-1, 0, 3f)
+        layoutParams = LinearLayout.LayoutParams(-1, 0, 3.07f) // 分类块374px，锁/返回各122px（原图量）
     }
     categories.forEachIndexed { index, (id, label, longTarget) ->
         block.addView(
@@ -118,7 +119,7 @@ fun createSymbolSideBar(
                 setColor(catBg)
             }
             layoutParams = LinearLayout.LayoutParams(-1, 0, 1f).apply {
-                topMargin = dp(6f)
+                topMargin = dp(5f)
             }
             setOnClickListener {
                 SymbolLock.locked = !SymbolLock.locked
@@ -139,7 +140,7 @@ fun createSymbolSideBar(
                 setColor(catBg)
             }
             layoutParams = LinearLayout.LayoutParams(-1, 0, 1f).apply {
-                topMargin = dp(6f)
+                topMargin = dp(5f)
             }
             setOnClickListener { onBack() }
         },

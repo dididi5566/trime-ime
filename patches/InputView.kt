@@ -131,34 +131,7 @@ class InputView(
         object : View(service) {
             private var lastX = 0f
             private var acc = 0f
-            private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                style = android.graphics.Paint.Style.STROKE
-                strokeCap = android.graphics.Paint.Cap.ROUND
-                strokeJoin = android.graphics.Paint.Join.ROUND
-            }
-
-            override fun onDraw(canvas: android.graphics.Canvas) {
-                super.onDraw(canvas)
-                val tint = runCatching { scope.color("toolbar_icon_color") }
-                    .getOrDefault(scope.colors.candidateTextColor)
-                paint.color = tint
-                paint.alpha = 110
-                paint.strokeWidth = dp(2).toFloat()
-                val cx = width / 2f
-                val cy = height / 2f
-                val a = dp(5).toFloat()
-                // 左箭头 ‹ 与右箭头 ›，中间一排小点
-                canvas.drawLine(cx - dp(26), cy - a, cx - dp(32), cy, paint)
-                canvas.drawLine(cx - dp(32), cy, cx - dp(26), cy + a, paint)
-                canvas.drawLine(cx + dp(26), cy - a, cx + dp(32), cy, paint)
-                canvas.drawLine(cx + dp(32), cy, cx + dp(26), cy + a, paint)
-                paint.style = android.graphics.Paint.Style.FILL
-                for (i in -2..2) {
-                    canvas.drawCircle(cx + i * dp(9), cy, dp(2).toFloat(), paint)
-                }
-                paint.style = android.graphics.Paint.Style.STROKE
-            }
-
+            // MIUI 全面屏底栏中间是空白手势区，无任何图案（用户明确不要图案）
             override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
                 when (event.actionMasked) {
                     android.view.MotionEvent.ACTION_DOWN -> {
@@ -169,14 +142,17 @@ class InputView(
                     android.view.MotionEvent.ACTION_MOVE -> {
                         acc += event.x - lastX
                         lastX = event.x
-                        val step = dp(14).toFloat()
+                        // 每滑约 12dp 移一格并轻震一下，手上有数（底栏无图案，靠震动计数）
+                        val step = dp(12).toFloat()
                         while (acc >= step) {
                             acc -= step
                             service.sendDownUpKeyEvent(android.view.KeyEvent.KEYCODE_DPAD_RIGHT)
+                            performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
                         }
                         while (acc <= -step) {
                             acc += step
                             service.sendDownUpKeyEvent(android.view.KeyEvent.KEYCODE_DPAD_LEFT)
+                            performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
                         }
                         return true
                     }
@@ -311,6 +287,11 @@ class InputView(
         val receivers: List<InputBroadcastReceiver> by allInstances()
         receivers.forEach { broadcaster.addReceiver(it) }
 
+        // 符号页（sym_mi_*）整块网格占满键盘区，工具栏行藏掉（照她截图：符号页无工具栏、格高129px）
+        keyboardWindow.onAttachKeyboard = { id ->
+            inputBar.view.visibility =
+                if (id.startsWith("sym_mi_")) View.GONE else View.VISIBLE
+        }
         windowManager.cacheResidentWindow(keyboardWindow, createView = true)
         windowManager.cacheResidentWindow(liquidWindow)
         // show KeyboardWindow by default
@@ -442,7 +423,7 @@ class InputView(
                 endToStartOf(rightPaddingSpace)
             }
         }
-        preedit.ui.root.setPadding(sidePadding, 0, sidePadding, 0)
+        preedit.ui.root.setPadding(sidePadding + dp(4), dp(6), sidePadding, dp(2))
         inputBar.view.setPadding(sidePadding, 0, sidePadding, 0)
     }
 

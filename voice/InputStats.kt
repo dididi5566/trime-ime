@@ -19,6 +19,7 @@ object InputStats {
 
     /** 上屏计数：按字符数（𲰼 这类生僻字算 1 个）。 */
     fun record(ctx: Context, text: String) {
+        if (text.isBlank()) return // 空格/换行不算输入字数
         val n = text.codePointCount(0, text.length)
         if (n <= 0) return
         val prefs = sp(ctx)

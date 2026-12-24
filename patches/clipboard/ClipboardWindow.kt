@@ -53,8 +53,8 @@ class ClipboardWindow(di: DI, private val initialTab: Int = 0) : BoardWindow.Bar
     private val prefs = AppPrefs.defaultInstance().clipboard
     private val clipboardReturnAfterPaste by prefs.clipboardReturnAfterPaste
 
-    // 入口决定形态：工具栏剪刀进来（initialTab=0）剪贴板+常用语双标签；
-    // 底栏右/菜单常用语进来（initialTab=1）只有常用语，不要剪贴板。
+    // 入口决定形态，两边都是单页：工具栏剪刀进来（initialTab=0）只有剪贴板，
+    // 不要常用语标签；底栏右/菜单常用语进来（initialTab=1）只有常用语。
     private val phrasesOnly = initialTab == 1
     private var currentTab = initialTab
 
@@ -127,7 +127,7 @@ class ClipboardWindow(di: DI, private val initialTab: Int = 0) : BoardWindow.Bar
         object : ClipboardAdapter(scope) {
             override fun onPaste(bean: DatabaseBean) {
                 val text = bean.text ?: return
-                service.commitText(text)
+                service.commitText(text, countStats = false) // 粘贴不算输入字数
                 if (clipboardReturnAfterPaste) {
                     windowManager.attachWindow(KeyboardWindow)
                 }
@@ -197,7 +197,8 @@ class ClipboardWindow(di: DI, private val initialTab: Int = 0) : BoardWindow.Bar
             textSize = 15f
             gravity = Gravity.CENTER
             setTextColor(scope.colors.commentTextColor)
-            visibility = View.GONE
+            // 默认先显示空提示，有数据再藏；只靠 LoadState 时加载失败/未初始化会整页空白。
+            visibility = View.VISIBLE
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -254,29 +255,42 @@ class ClipboardWindow(di: DI, private val initialTab: Int = 0) : BoardWindow.Bar
             clipEmptyView.visibility =
                 if (done && clipboardBeansAdapter.itemCount == 0) View.VISIBLE else View.GONE
         }
+        clipboardBeansAdapter.registerAdapterDataObserver(
+            object : androidx.recyclerview.widget.RecyclerView.AdapterDataObserver() {
+                override fun onChanged() = syncClipEmpty()
+                override fun onItemRangeInserted(positionStart: Int, itemCount: Int) = syncClipEmpty()
+                override fun onItemRangeRemoved(positionStart: Int, itemCount: Int) = syncClipEmpty()
+                private fun syncClipEmpty() {
+                    // 有数据立刻藏空提示；删到空时靠 LoadState 重新判定显示。
+                    if (clipboardBeansAdapter.itemCount > 0) {
+                        clipEmptyView.visibility = View.GONE
+                    } else {
+                        clipEmptyView.visibility = View.VISIBLE
+                    }
+                }
+            },
+        )
         clipboardPagesAdapter = object : ClipboardPagesAdapter() {
-            override fun getItemCount(): Int = if (phrasesOnly) 1 else 2
+            override fun getItemCount(): Int = 1
             override fun onCreatePage(position: Int): ClipboardPageUi =
-                if (phrasesOnly || position == 1) collectionPage else clipboardPage
+                if (phrasesOnly) collectionPage else clipboardPage
         }
         viewPager.apply {
             adapter = clipboardPagesAdapter
-            isUserInputEnabled = !phrasesOnly
+            isUserInputEnabled = false
             registerOnPageChangeCallback(
                 object : androidx.viewpager2.widget.ViewPager2.OnPageChangeCallback() {
                     override fun onPageSelected(position: Int) {
-                        currentTab = if (phrasesOnly) 1 else position
+                        currentTab = initialTab
                         titleUi.setTabs(phrasesOnly, currentTab)
-                        titleUi.addButton.contentDescription =
-                            if (currentTab == 1) "添加常用语" else "清空剪贴板"
+                        titleUi.setActionMode(currentTab == 1)
                     }
                 },
             )
         }
         titleUi.setTabs(phrasesOnly, currentTab)
-        titleUi.onTabSelected = { tab ->
-            if (!phrasesOnly) viewPager.setCurrentItem(tab, true)
-        }
+        titleUi.setActionMode(currentTab == 1)
+        titleUi.onTabSelected = { /* 单页无标签可切换 */ }
         titleUi.backButton.setOnClickListener {
             windowManager.attachWindow(KeyboardWindow)
         }
@@ -285,8 +299,9 @@ class ClipboardWindow(di: DI, private val initialTab: Int = 0) : BoardWindow.Bar
                 promptAddPhrase()
             } else {
                 promptDeleteAll {
-                    ClipboardHelper.deleteAll(skipUnpinned = false)
-                    Toast.makeText(service, "剪贴板已清空", Toast.LENGTH_SHORT).show()
+                    // 置顶是特意留的，清空只清未置顶（照成熟剪贴板做法）。
+                    ClipboardHelper.deleteAll(skipUnpinned = true)
+                    Toast.makeText(service, "已清空未置顶的剪贴板", Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -336,8 +351,8 @@ class ClipboardWindow(di: DI, private val initialTab: Int = 0) : BoardWindow.Bar
 
     private fun promptDeleteAll(action: suspend () -> Unit) {
         val dialog = AlertDialog.Builder(context)
-            .setTitle(R.string.delete_all)
-            .setMessage(R.string.ask_to_delete_all)
+            .setTitle("清空剪贴板")
+            .setMessage("只清空未置顶的内容，置顶的会保留。")
             .setPositiveButton(R.string.ok) { _, _ ->
                 service.lifecycleScope.launch {
                     action()
@@ -356,16 +371,18 @@ class ClipboardWindow(di: DI, private val initialTab: Int = 0) : BoardWindow.Bar
         if (!privacyOn && !prefs.clipboardListening.getValue()) {
             prefs.clipboardListening.setValue(true)
         }
-        clipboardLayout.viewPager.setCurrentItem(
-            if (phrasesOnly) 0 else currentTab, false,
-        )
+        clipboardLayout.viewPager.setCurrentItem(0, false)
         clipboardLayout.titleUi.setTabs(phrasesOnly, currentTab)
-        collectionBeansSubmitJob = service.lifecycleScope.launch {
-            collectionBeansPager.flow.collect {
-                collectionBeansAdapter.submitData(it)
+        if (phrasesOnly) {
+            collectionBeansSubmitJob = service.lifecycleScope.launch {
+                collectionBeansPager.flow.collect {
+                    collectionBeansAdapter.submitData(it)
+                }
             }
         }
         if (!phrasesOnly) {
+            // 刚在别的 App 复制完点剪刀进来：主动读当前剪贴板补进历史。
+            ClipboardHelper.importCurrentClip()
             clipboardBeansSubmitJob = service.lifecycleScope.launch {
                 clipboardBeansPager.flow.collect {
                     clipboardBeansAdapter.submitData(it)

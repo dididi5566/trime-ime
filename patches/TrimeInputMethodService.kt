@@ -69,6 +69,13 @@ import timber.log.Timber
 
 /** [輸入法][InputMethodService]主程序  */
 
+// 成对符号：左 -> 右（引号走 Rime punctuator 的 pair，不在这里重复）
+private val PAIR_OPEN = mapOf(
+    "(" to ")", "（" to "）", "[" to "]", "【" to "】", "{" to "}",
+    "《" to "》", "〈" to "〉", "「" to "」", "『" to "』", "〔" to "〕",
+)
+private val PAIR_CLOSE = PAIR_OPEN.values.toSet()
+
 open class TrimeInputMethodService : LifecycleInputMethodService() {
     private lateinit var rime: RimeSession
     private val jobs = Channel<Job>(capacity = Channel.UNLIMITED)
@@ -666,6 +673,7 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         // 所有自绘面板统一收尾：不留悬空 overlay，下次打开不误判已显示，
         // 语音录音取消且不上屏，翻译迟到结果凭代次作废。
         com.osfans.trime.util.MenuPanel.dismiss()
+        com.osfans.trime.util.MyPage.dismiss()
         com.osfans.trime.util.KeyboardSelectPanel.dismiss()
         com.osfans.trime.util.TranslateBar.dismiss()
         com.osfans.trime.util.VoiceInput.dismissForFinish()
@@ -684,20 +692,48 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         InputFeedbackManager.finishInput()
     }
 
-    fun commitText(text: String) {
+    fun commitText(text: String, countStats: Boolean = true) {
         if (com.osfans.trime.util.TranslateBar.capture(text)) return
         val ic = currentInputConnection ?: return
 
-        // when composing text equals commit content, finish composing text as-is
-        if (composingText.isNotEmpty() && composingText == text) {
-            ic.finishComposingText()
-        } else {
-            ic.commitText(text, 1)
+        // 成对符号自动匹配（搜狗/讯飞都有）：打左括号带出右括号、光标停中间；
+        // 紧接着打右括号时跳过已有的那个，不叠出两个。
+        val pairClose = PAIR_OPEN[text]
+        val skipClose = text in PAIR_CLOSE &&
+            ic.getTextAfterCursor(1, 0)?.toString() == text
+        when {
+            skipClose -> ic.sendKeyEvent(
+                android.view.KeyEvent(
+                    android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
+                ),
+            ).also {
+                ic.sendKeyEvent(
+                    android.view.KeyEvent(
+                        android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
+                    ),
+                )
+            }
+            pairClose != null && composingText.isEmpty() -> {
+                ic.commitText(text + pairClose, 1)
+                ic.sendKeyEvent(
+                    android.view.KeyEvent(
+                        android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_DPAD_LEFT,
+                    ),
+                )
+                ic.sendKeyEvent(
+                    android.view.KeyEvent(
+                        android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_DPAD_LEFT,
+                    ),
+                )
+            }
+            composingText.isNotEmpty() && composingText == text -> ic.finishComposingText()
+            else -> ic.commitText(text, 1)
         }
         lastCommittedText = text
         composingText = ""
-        // 输入统计：上屏计数（打字/候选/符号/表情/语音/翻译上屏都走这里）
-        com.osfans.trime.util.InputStats.record(this, text)
+        // 输入统计：上屏计数（打字/候选/符号/表情/语音/翻译上屏都走这里；
+        // 剪贴板粘贴 countStats=false，不算打出来的字）
+        if (countStats && !skipClose) com.osfans.trime.util.InputStats.record(this, text)
         InputFeedbackManager.textCommitSpeak(text)
     }
 

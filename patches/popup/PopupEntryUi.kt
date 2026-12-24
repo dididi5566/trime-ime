@@ -59,7 +59,7 @@ class PopupEntryUi(
     override val root = constraintLayout {
         background = popupBackground
         outlineProvider = ViewOutlineProvider.BACKGROUND
-        elevation = dp(2f)
+        elevation = dp(6f)
         add(
             textView,
             lParams(wrapContent, keyHeight) {

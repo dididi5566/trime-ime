@@ -463,9 +463,9 @@ styl:
     key_text_size: 24
 
   # 小米式符号面板（左分类栏+右4列白底网格，照用户截图）
-  sym_mi_cell: #右网格格子：白底圆角键，4dp间隙+右边距，不再直角贴边成一整块
-    width: 20.35
-    round_corner: 9
+  sym_mi_cell: #右网格格子：整块白底+1px细线分隔（照她截图量：格172px、分隔线1px），外角圆角由KeyView画
+    width: 20.8
+    round_corner: 0
     key_back_color: key_back_color
     hilited_key_back_color: hilited_main_back_color
   sym_mi_cat: #左栏分类（未选）
@@ -780,11 +780,13 @@ preset_keyboards:
     name: 符号常用
     __include: conf/sym
     width: 20.9
-    height: 48
-    horizontal_gap: 4 #1dp间隙透出底色作网格细分隔线（0会回退style的4）
-    vertical_gap: 4
-    round_corner: 9
+    height: 55 #格高129px
+    keyboard_height: 289 #顶部留白14+5行x55，工具栏在符号页隐藏，总高与主键盘齐平
+    horizontal_gap: 1 #1dp=2px间隙，细线由KeyView画
+    vertical_gap: 1
+    round_corner: 0
     keys:
+      - { click: '', width: 98, height: 14 } #顶部留白（原图网格上方约32px）
       - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: '?', __include: styl/sym_mi_cell }
       - { click: '(', __include: styl/sym_mi_cell }
@@ -815,11 +817,13 @@ preset_keyboards:
     name: 符号中文
     __include: conf/sym
     width: 20.9
-    height: 48
-    horizontal_gap: 4 #1dp间隙透出底色作网格细分隔线（0会回退style的4）
-    vertical_gap: 4
-    round_corner: 9
+    height: 55 #格高129px
+    keyboard_height: 289 #顶部留白14+5行x55，工具栏在符号页隐藏，总高与主键盘齐平
+    horizontal_gap: 1 #1dp=2px间隙，细线由KeyView画
+    vertical_gap: 1
+    round_corner: 0
     keys:
+      - { click: '', width: 98, height: 14 } #顶部留白（原图网格上方约32px）
       - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: '，', __include: styl/sym_mi_cell }
       - { click: '。', __include: styl/sym_mi_cell }
@@ -850,11 +854,13 @@ preset_keyboards:
     name: 符号英文
     __include: conf/sym
     width: 20.9
-    height: 48
-    horizontal_gap: 4 #1dp间隙透出底色作网格细分隔线（0会回退style的4）
-    vertical_gap: 4
-    round_corner: 9
+    height: 55 #格高129px
+    keyboard_height: 289 #顶部留白14+5行x55，工具栏在符号页隐藏，总高与主键盘齐平
+    horizontal_gap: 1 #1dp=2px间隙，细线由KeyView画
+    vertical_gap: 1
+    round_corner: 0
     keys:
+      - { click: '', width: 98, height: 14 } #顶部留白（原图网格上方约32px）
       - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: ',', __include: styl/sym_mi_cell }
       - { click: '.', __include: styl/sym_mi_cell }
@@ -885,11 +891,13 @@ preset_keyboards:
     name: 符号网址
     __include: conf/sym
     width: 20.9
-    height: 48
-    horizontal_gap: 4 #1dp间隙透出底色作网格细分隔线（0会回退style的4）
-    vertical_gap: 4
-    round_corner: 9
+    height: 55 #格高129px
+    keyboard_height: 289 #顶部留白14+5行x55，工具栏在符号页隐藏，总高与主键盘齐平
+    horizontal_gap: 1 #1dp=2px间隙，细线由KeyView画
+    vertical_gap: 1
+    round_corner: 0
     keys:
+      - { click: '', width: 98, height: 14 } #顶部留白（原图网格上方约32px）
       - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: '.com', key_text_size: 16, __include: styl/sym_mi_cell }
       - { click: '.cn', key_text_size: 16, __include: styl/sym_mi_cell }
@@ -920,11 +928,13 @@ preset_keyboards:
     name: 符号常用2
     __include: conf/sym
     width: 20.9
-    height: 48
-    horizontal_gap: 4
-    vertical_gap: 4
-    round_corner: 9
+    height: 55 #格高129px
+    keyboard_height: 289 #顶部留白14+5行x55，工具栏在符号页隐藏，总高与主键盘齐平
+    horizontal_gap: 1
+    vertical_gap: 1
+    round_corner: 0
     keys:
+      - { click: '', width: 98, height: 14 } #顶部留白（原图网格上方约32px）
       - { click: '', width: 16.2 }
       - { click: '★', __include: styl/sym_mi_cell }
       - { click: '☆', __include: styl/sym_mi_cell }
@@ -955,11 +965,13 @@ preset_keyboards:
     name: 符号中文2
     __include: conf/sym
     width: 20.9
-    height: 48
-    horizontal_gap: 4
-    vertical_gap: 4
-    round_corner: 9
+    height: 55 #格高129px
+    keyboard_height: 289 #顶部留白14+5行x55，工具栏在符号页隐藏，总高与主键盘齐平
+    horizontal_gap: 1
+    vertical_gap: 1
+    round_corner: 0
     keys:
+      - { click: '', width: 98, height: 14 } #顶部留白（原图网格上方约32px）
       - { click: '', width: 16.2 }
       - { click: '〔', __include: styl/sym_mi_cell }
       - { click: '〕', __include: styl/sym_mi_cell }
@@ -990,11 +1002,13 @@ preset_keyboards:
     name: 符号英文2
     __include: conf/sym
     width: 20.9
-    height: 48
-    horizontal_gap: 4
-    vertical_gap: 4
-    round_corner: 9
+    height: 55 #格高129px
+    keyboard_height: 289 #顶部留白14+5行x55，工具栏在符号页隐藏，总高与主键盘齐平
+    horizontal_gap: 1
+    vertical_gap: 1
+    round_corner: 0
     keys:
+      - { click: '', width: 98, height: 14 } #顶部留白（原图网格上方约32px）
       - { click: '', width: 16.2 }
       - { click: '+', __include: styl/sym_mi_cell }
       - { click: '-', __include: styl/sym_mi_cell }
@@ -1025,11 +1039,13 @@ preset_keyboards:
     name: 符号网址2
     __include: conf/sym
     width: 20.9
-    height: 48
-    horizontal_gap: 4
-    vertical_gap: 4
-    round_corner: 9
+    height: 55 #格高129px
+    keyboard_height: 289 #顶部留白14+5行x55，工具栏在符号页隐藏，总高与主键盘齐平
+    horizontal_gap: 1
+    vertical_gap: 1
+    round_corner: 0
     keys:
+      - { click: '', width: 98, height: 14 } #顶部留白（原图网格上方约32px）
       - { click: '', width: 16.2 }
       - { click: '.gov', __include: styl/sym_mi_cell }
       - { click: '.edu', __include: styl/sym_mi_cell }
@@ -3480,79 +3496,79 @@ preset_keyboards:
     keys:
       # 无独立数字行：数字为Q排上排小符号（同原版截图）
       # 第 1 行
-      - { click: 'q', label_symbol: '1', long_click: '1', __include: styl/key, width: 10 }
-      - { click: 'w', label_symbol: '2', long_click: '2', __include: styl/key, width: 10 }
-      - { click: 'e', label_symbol: '3', long_click: '3', __include: styl/key, width: 10 }
+      - { click: 'q', label_symbol: '1', swipe_up: '1', long_click: '1', __include: styl/key, width: 10 }
+      - { click: 'w', label_symbol: '2', swipe_up: '2', long_click: '2', __include: styl/key, width: 10 }
+      - { click: 'e', label_symbol: '3', swipe_up: '3', long_click: '3', __include: styl/key, width: 10 }
       - {
-          click: 'r', label_symbol: '4',
+          click: 'r', label_symbol: '4', swipe_up: '4',
           long_click: '4',
           __include: styl/key, width: 10,
         }
-      - { click: 't', label_symbol: '5', long_click: '5', __include: styl/key, width: 10 }
-      - { click: 'y', label_symbol: '6', long_click: '6', __include: styl/key, width: 10 }
+      - { click: 't', label_symbol: '5', swipe_up: '5', long_click: '5', __include: styl/key, width: 10 }
+      - { click: 'y', label_symbol: '6', swipe_up: '6', long_click: '6', __include: styl/key, width: 10 }
       - {
-          click: 'u', label_symbol: '7',
+          click: 'u', label_symbol: '7', swipe_up: '7',
           long_click: '7',
           __include: styl/key, width: 10,
         }
-      - { click: 'i', label_symbol: '8', long_click: '8', __include: styl/key, width: 10 }
-      - { click: 'o', label_symbol: '9', long_click: '9', __include: styl/key, width: 10 }
-      - { click: 'p', label_symbol: '0', long_click: '0', __include: styl/key, width: 10 }
+      - { click: 'i', label_symbol: '8', swipe_up: '8', long_click: '8', __include: styl/key, width: 10 }
+      - { click: 'o', label_symbol: '9', swipe_up: '9', long_click: '9', __include: styl/key, width: 10 }
+      - { click: 'p', label_symbol: '0', swipe_up: '0', long_click: '0', __include: styl/key, width: 10 }
       # 第 2 行
       - { width: 5 }
       # 第二行尾部留白由行宽自动补齐
-      - { click: 'a', label_symbol: '~', long_click: '~',
+      - { click: 'a', label_symbol: '~', swipe_up: '~', long_click: '~',
           __include: styl/key }
       - {
-          click: 's', label_symbol: '!',
+          click: 's', label_symbol: '!', swipe_up: '!',
           long_click: '!',
           __include: styl/key,
         }
       - {
-          click: 'd', label_symbol: '@',
+          click: 'd', label_symbol: '@', swipe_up: '@',
           long_click: '@',
           __include: styl/key,
         }
       - {
-          click: 'f', label_symbol: '#',
+          click: 'f', label_symbol: '#', swipe_up: '#',
           long_click: '#',
           __include: styl/key,
         }
       - {
-          click: 'g', label_symbol: '%',
+          click: 'g', label_symbol: '%', swipe_up: '%',
           long_click: '%',
                     __include: styl/key,
         }
       - {
-          click: 'h', label_symbol: '"',
+          click: 'h', label_symbol: '"', swipe_up: '"',
           long_click: '"',
           __include: styl/key,
         }
       - {
-          click: 'j', label_symbol: "'",
+          click: 'j', label_symbol: "'", swipe_up: "'",
           long_click: "'",
           __include: styl/key
         }
-      - { click: 'k', label_symbol: '*', long_click: '*', __include: styl/key}
-      - { click: 'l', label_symbol: '?', long_click: '?', __include: styl/key}
+      - { click: 'k', label_symbol: '*', swipe_up: '*', long_click: '*', __include: styl/key}
+      - { click: 'l', label_symbol: '?', swipe_up: '?', long_click: '?', __include: styl/key}
       # 第 3 行
       #- { click: Shift_L, composing: split_word, width: 14.2, key_back_color: off_key_back_color }   
       - { click: Shift_L, composing: split_word, label_symbol: ' ', long_click: Shift_L, double_click: Shift_Lock, width: 14.2, key_back_color: off_key_back_color }
-      - { click: 'z', label_symbol: '(',long_click: '(', __include: styl/key }
-      - { click: 'x', label_symbol: ')', long_click: ')', __include: styl/key }
-      - { click: 'c', label_symbol: '-', long_click: '-', __include: styl/key }
-      - { click: 'v', label_symbol: '-', long_click: '-', __include: styl/key, width: 10 }
+      - { click: 'z', label_symbol: '(', swipe_up: '(', long_click: '(', __include: styl/key }
+      - { click: 'x', label_symbol: ')', swipe_up: ')', long_click: ')', __include: styl/key }
+      - { click: 'c', label_symbol: '-', swipe_up: '-', long_click: '-', __include: styl/key }
+      - { click: 'v', label_symbol: '-', swipe_up: '-', long_click: '-', __include: styl/key, width: 10 }
       - {
-          click: 'b', label_symbol: ':',
+          click: 'b', label_symbol: ':', swipe_up: ':',
           long_click: ':',
           __include: styl/key,
         }
       - {
-          click: 'n', label_symbol: ';',
+          click: 'n', label_symbol: ';', swipe_up: ';',
           long_click: ';',
           __include: styl/key,
         }
-      - { click: 'm', label_symbol: '`', __include: styl/key }
+      - { click: 'm', label_symbol: '`', swipe_up: '`', long_click: '`', __include: styl/key }
       - { click: BS, width: 14.2, key_back_color: off_key_back_color,
         }
       # 第 4 行
@@ -3850,36 +3866,36 @@ preset_keyboards:
     label_transform: none #英文小写键面
     lock: false
     keys:
-      - {__include: styl/key, click: q, label_symbol: '1', long_click: '1', width: 10}
-      - {__include: styl/key, click: w, label_symbol: '2', long_click: '2', width: 10}
-      - {__include: styl/key, click: e, label_symbol: '3', long_click: '3', width: 10}
-      - {__include: styl/key, click: r, label_symbol: '4', long_click: '4', width: 10}
-      - {__include: styl/key, click: t, label_symbol: '5', long_click: '5', width: 10}
-      - {__include: styl/key, click: y, label_symbol: '6', long_click: '6', width: 10}
-      - {__include: styl/key, click: u, label_symbol: '7', long_click: '7',
+      - {__include: styl/key, click: q, label_symbol: '1', swipe_up: '1', long_click: '1', width: 10}
+      - {__include: styl/key, click: w, label_symbol: '2', swipe_up: '2', long_click: '2', width: 10}
+      - {__include: styl/key, click: e, label_symbol: '3', swipe_up: '3', long_click: '3', width: 10}
+      - {__include: styl/key, click: r, label_symbol: '4', swipe_up: '4', long_click: '4', width: 10}
+      - {__include: styl/key, click: t, label_symbol: '5', swipe_up: '5', long_click: '5', width: 10}
+      - {__include: styl/key, click: y, label_symbol: '6', swipe_up: '6', long_click: '6', width: 10}
+      - {__include: styl/key, click: u, label_symbol: '7', swipe_up: '7', long_click: '7',
   width: 10}
-      - {__include: styl/key, click: i, label_symbol: '8', long_click: '8', width: 10}
-      - {__include: styl/key, click: o, label_symbol: '9', long_click: '9', width: 10}
-      - {__include: styl/key, click: p, label_symbol: '0', long_click: '0', width: 10}
+      - {__include: styl/key, click: i, label_symbol: '8', swipe_up: '8', long_click: '8', width: 10}
+      - {__include: styl/key, click: o, label_symbol: '9', swipe_up: '9', long_click: '9', width: 10}
+      - {__include: styl/key, click: p, label_symbol: '0', swipe_up: '0', long_click: '0', width: 10}
       - {width: 5}
-      - {__include: styl/key, click: a, label_symbol: '~', long_click: '~'}
-      - {__include: styl/key, click: s, label_symbol: '!', long_click: '!'}
-      - {__include: styl/key, click: d, label_symbol: '@', long_click: '@'}
-      - {__include: styl/key, click: f, label_symbol: '#', long_click: '#'}
-      - {__include: styl/key, click: g, label_symbol: '%', long_click: '%'}
-      - {__include: styl/key, click: h, label_symbol: '"', long_click: '"'}
-      - {__include: styl/key, click: j, label_symbol: '''', long_click: "'"}
-      - {__include: styl/key, click: k, label_symbol: '*', long_click: '*'}
-      - {__include: styl/key, click: l, label_symbol: '?', long_click: '?'}
+      - {__include: styl/key, click: a, label_symbol: '~', swipe_up: '~', long_click: '~'}
+      - {__include: styl/key, click: s, label_symbol: '!', swipe_up: '!', long_click: '!'}
+      - {__include: styl/key, click: d, label_symbol: '@', swipe_up: '@', long_click: '@'}
+      - {__include: styl/key, click: f, label_symbol: '#', swipe_up: '#', long_click: '#'}
+      - {__include: styl/key, click: g, label_symbol: '%', swipe_up: '%', long_click: '%'}
+      - {__include: styl/key, click: h, label_symbol: '"', swipe_up: '"', long_click: '"'}
+      - {__include: styl/key, click: j, label_symbol: '''', swipe_up: '''', long_click: "'"}
+      - {__include: styl/key, click: k, label_symbol: '*', swipe_up: '*', long_click: '*'}
+      - {__include: styl/key, click: l, label_symbol: '?', swipe_up: '?', long_click: '?'}
       - {click: Shift_L, label_symbol: ' ', double_click: Shift_Lock, key_back_color: off_key_back_color, long_click: Shift_L,
   width: 15}
-      - {__include: styl/key, click: z, label_symbol: (, long_click: '('}
-      - {__include: styl/key, click: x, label_symbol: ), long_click: ')'}
-      - {__include: styl/key, click: c, label_symbol: '-', long_click: '-'}
-      - {__include: styl/key, click: v, label_symbol: '-', long_click: '-', width: 10}
-      - {__include: styl/key, click: b, label_symbol: ':', long_click: ':'}
-      - {__include: styl/key, click: n, label_symbol: ;, long_click: ';'}
-      - {__include: styl/key, click: m, label_symbol: '`'}
+      - {__include: styl/key, click: z, label_symbol: (, swipe_up: '(', long_click: '('}
+      - {__include: styl/key, click: x, label_symbol: ), swipe_up: ')', long_click: ')'}
+      - {__include: styl/key, click: c, label_symbol: '-', swipe_up: '-', long_click: '-'}
+      - {__include: styl/key, click: v, label_symbol: '-', swipe_up: '-', long_click: '-', width: 10}
+      - {__include: styl/key, click: b, label_symbol: ':', swipe_up: ':', long_click: ':'}
+      - {__include: styl/key, click: n, label_symbol: ;, swipe_up: ';', long_click: ';'}
+      - {__include: styl/key, click: m, label_symbol: '`', swipe_up: '`', long_click: '`'}
       - {click: BS, key_back_color: off_key_back_color, width: 15}
       - {__include: styl/off_key, click: Keyboard_symbols, composing: Tab, label_symbol: ' ', key_back_color: off_key_back_color, width: 15.4}
       - {__include: styl/off_key, click: Keyboard_number, height: 50, key_back_color: off_key_back_color,
@@ -4091,12 +4107,12 @@ preset_keyboards:
       - { click: 4, width: 22.6, key_text_size: 26 }
       - { click: 5, width: 22.6, key_text_size: 26 }
       - { click: 6, width: 22.6, key_text_size: 26 }
-      - { click: '*', width: 15.4, key_back_color: off_key_back_color, key_text_size: 24, __include: styl/off_key }
+      - { click: '*', width: 15.4, key_back_color: off_key_back_color, key_text_size: 18, key_text_offset_y: -4, __include: styl/off_key } #原图*小且靠上
       - { click: '', width: 16.8 }
       - { click: 7, width: 22.6, key_text_size: 26 }
       - { click: 8, width: 22.6, key_text_size: 26 }
       - { click: 9, width: 22.6, key_text_size: 26 }
-      - { click: '#', width: 15.4, key_back_color: off_key_back_color, key_text_size: 24, __include: styl/off_key }
+      - { click: '#', width: 15.4, key_back_color: off_key_back_color, key_text_size: 20, __include: styl/off_key }
       - { click: Keyboard_symbols, label: 符, width: 16.8, key_back_color: off_key_back_color, key_text_size: 20, __include: styl/off_key }
       - { click: kb_return_num, label: 返回, width: 23.1, key_back_color: off_key_back_color, key_text_size: 20, __include: styl/off_key }
       - { click: 0, width: 22.4, key_text_size: 26 }
@@ -4455,7 +4471,7 @@ preset_keyboards:
       - { click: Right, __include: styl/edit_arrow }
       - { click: End, label: 行尾, __include: styl/edit_key }
       - { click: rev1, __include: styl/edit_key }
-      - { click: Shift_L, label: 选择, __include: styl/edit_key }
+      - { click: edit_select, __include: styl/edit_key }
       - { click: Down, __include: styl/edit_arrow }
       - { click: Delete, label: 删除, __include: styl/edit_key }
       - { click: BackSpace, __include: styl/edit_func }
@@ -4557,6 +4573,7 @@ preset_keys:
   # 编辑
   #Shift_L: { label: '⇧', send: Shift_L, shift_lock: ascii_long }
   Shift_L: { label: 'img@icons/shift.png', send: Shift_L, shift_lock: long } #单击临时大写、长按锁定（原ascii_long中文单击即锁定）
+  edit_select: { label: '选择', send: Shift_L, shift_lock: long } #编辑页选择键：按住Shift再点方向键选字，文字标签不用上箭头图标猜
   Shift_Lock: { label: 'ic@arrow-up-bold-outline', send: Shift_L, shift_lock: click } #双击Shift锁定用
   Return: { label: 'img@icons/enter.png', send: Return } #标签随编辑器动作变（发送/搜索/↵）
   Return1: { label: 回车, send: Return }
@@ -4565,7 +4582,7 @@ preset_keys:
   BackSpace: { label: 退格, repeatable: true, slide_delete: true, send: BackSpace } #长按连删+左滑删/右滑恢复
   space: { label: 'img@icons/mic.png', preview: ' ', repeatable: false, functional: false, slide_cursor: true, send: space} #空格左右滑移光标
   space1: {label: 空格, repeatable: false, functional: false, send: space}  #用于liquidkeyboard显示一致性
-  space2: {label: ⎵, repeatable: false, functional: false, send: space}  #用与数字键盘空格的展现形式
+  space2: {label: 'img@icons/spacebar.png', repeatable: false, functional: false, send: space}  #用与数字键盘空格的展现形式
   jisuan: { label: '计算', send: V }
   jine: { label: '金额', send: R }
   riqi: { label: '日期', send: N }

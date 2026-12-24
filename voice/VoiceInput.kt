@@ -89,7 +89,17 @@ object VoiceInput {
     @Volatile var amplitude: Float = 0f
     // 真实频谱：57 个频段能量（80Hz–6kHz 对数分布），整排每根线由对应频段驱动，
     // 有块有空随声音自然出现，不是固定图案、不是中心包络。
-    @Volatile var bandLevels = FloatArray(57)
+    // 赋值即重绘声纹并同步音量提示：静音时 WaveView 停帧省电，
+    // 若只换数据不 invalidate，声音来了线也不会动（说话图与静音图一模一样就是这么来的）。
+    @Volatile var bandLevels: FloatArray = FloatArray(57)
+        set(value) {
+            field = value
+            mainHandler.post {
+                waveView?.invalidate()
+                volumeHint?.visibility =
+                    if (value.any { it > 0.08f }) View.INVISIBLE else View.VISIBLE
+            }
+        }
     // 真实音量历史：录音线程每块音频算 RMS 推入，声纹条按历史绘制，随声音实时波动
     val levelHistory = FloatArray(15)
     @Volatile var levelSeq = 0L
@@ -101,6 +111,7 @@ object VoiceInput {
         levelSeq++
     }
     @Volatile private var cancelled = false
+    @Volatile private var swipeCancelled = false
     @Volatile private var touchBaseY: Float? = null
     @Volatile private var volumeHintLow = false
 
@@ -110,6 +121,7 @@ object VoiceInput {
     /** 取消：结束录音且不上屏（菜单入口没有手指可松，必须有这个出口）。 */
     fun cancel() {
         cancelled = true
+        swipeCancelled = true
         holding = false
     }
 
@@ -123,13 +135,18 @@ object VoiceInput {
 
     /** 按住说话时手指移动：上滑超过阈值取消输入（小米版同款）。 */
     fun onTouchMove(y: Float, density: Float) {
-        if (!holding || cancelled) return
+        if (!holding) return
         val base = touchBaseY
         if (base == null) { touchBaseY = y; return }
-        if (base - y > 56f * density) {
-            cancelled = true
-            mainHandler.post {
-                cancelHint?.apply { text = "松开取消输入"; setTextColor(0xFFE5484D.toInt()) }
+        // 上滑取消、滑回来恢复（小米版同款）：误滑不用重说一遍。
+        val up = base - y > 56f * density
+        if (up == swipeCancelled) return
+        swipeCancelled = up
+        cancelled = up
+        mainHandler.post {
+            cancelHint?.apply {
+                text = if (up) "松开取消输入" else "上滑取消输入"
+                setTextColor(if (up) 0xFFE5484D.toInt() else PanelColors.current().sub)
             }
         }
     }
@@ -482,6 +499,7 @@ object VoiceInput {
         if (holding) return
         holding = true
         cancelled = false
+        swipeCancelled = false
         volumeHintLow = true //静音默认提示，每次录音重置状态
         amplitude = 0f
         bandLevels = FloatArray(57)

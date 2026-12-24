@@ -397,10 +397,11 @@ class AppPrefs(
         }
         // 剪贴板收集默认开（工具栏剪刀）；隐私输入可关。
         val clipboardListening = switch(R.string.clipboard_listening, CLIPBOARD_LISTENING, true)
+        // 上限默认 50 条（小米系统剪贴板 20 条、搜狗约 50 条，10 条太容易丢）。
         val clipboardLimit = int(
             R.string.clipboard_limit,
             CLIPBOARD_LIMIT,
-            10,
+            50,
         ) { clipboardListening.getValue() }
         val clipboardCompareRules = editText(
             R.string.clipboard_compare_rules,

@@ -60,6 +60,9 @@ class LiquidLayout(
                         val presetKeyName = fixedKeys[index]
                         val presetKey = theme.presetKeys[presetKeyName]
                         val ui = LiquidItemUi(context, scope)
+                        ui.asKey = true
+                        ui.mainText.textSize = 16f
+                        ui.root.setPadding(dp(3), dp(4), dp(3), dp(4))
                         fixedKeyItems += ui
                         ui.mainText.text = presetKey?.label ?: ""
                         ui.root.apply {
@@ -80,7 +83,9 @@ class LiquidLayout(
                         btns.forEachIndexed { i, btn ->
                             add(
                                 btn,
-                                lParams(wrapContent, matchConstraints) {
+                                lParams(dp(52), matchConstraints) {
+                                    startOfParent()
+                                    endOfParent()
                                     if (i == 0) {
                                         topOfParent()
                                     } else {
@@ -105,6 +110,8 @@ class LiquidLayout(
                             add(
                                 btn,
                                 lParams(0, matchConstraints) {
+                                    topOfParent()
+                                    bottomOfParent()
                                     if (i == 0) {
                                         startOfParent()
                                     } else {
@@ -144,7 +151,7 @@ class LiquidLayout(
             LiquidKeyboard.KeyBar.Position.TOP -> {
                 add(
                     root,
-                    lParams {
+                    lParams(matchParent, matchConstraints) {
                         centerHorizontally()
                         topToBottomOf(fixedKeyBar)
                         bottomOfParent()
@@ -152,7 +159,7 @@ class LiquidLayout(
                 )
                 add(
                     fixedKeyBar,
-                    lParams(wrapContent, wrapContent) {
+                    lParams(matchParent, dp(46)) {
                         centerHorizontally()
                         topOfParent()
                         bottomToTopOf(root)
@@ -161,9 +168,11 @@ class LiquidLayout(
             }
 
             LiquidKeyboard.KeyBar.Position.BOTTOM -> {
+                // root 高度必须 matchConstraints：wrap 时网格占满整高，
+                // 底部固定条（返回/空格/退格/回车）会被挤出屏幕看不见。
                 add(
                     root,
-                    lParams {
+                    lParams(matchParent, matchConstraints) {
                         centerHorizontally()
                         topOfParent()
                         bottomToTopOf(fixedKeyBar)
@@ -171,7 +180,7 @@ class LiquidLayout(
                 )
                 add(
                     fixedKeyBar,
-                    lParams(matchParent, wrapContent) {
+                    lParams(matchParent, dp(46)) {
                         centerHorizontally()
                         topToBottomOf(root)
                         bottomOfParent()

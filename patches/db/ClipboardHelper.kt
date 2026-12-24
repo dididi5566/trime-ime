@@ -30,6 +30,7 @@ object ClipboardHelper :
     CoroutineScope by CoroutineScope(SupervisorJob() + Dispatchers.Default) {
     private lateinit var clbDb: Database
     private lateinit var clbDao: DatabaseDao
+    private lateinit var appContext: Context
 
     fun interface OnClipboardUpdateListener {
         fun onUpdate(bean: DatabaseBean)
@@ -98,6 +99,7 @@ object ClipboardHelper :
     }
 
     fun init(context: Context) {
+        appContext = context.applicationContext
         // 剪贴板收集恢复（工具栏剪刀进剪贴板）；隐私输入开时由开关关掉。
         clbDb =
             Room
@@ -138,6 +140,7 @@ object ClipboardHelper :
 
     suspend fun delete(id: Int) {
         clbDao.delete(id)
+        markCurrentClipSeen()
         updateItemCount()
     }
 
@@ -147,6 +150,7 @@ object ClipboardHelper :
         } else {
             clbDao.deleteAll()
         }
+        markCurrentClipSeen()
         updateItemCount()
     }
 
@@ -163,10 +167,52 @@ object ClipboardHelper :
      */
     override fun onPrimaryClipChanged() {
         val clip = clipboardManager.primaryClip ?: return
+        ingest(clip)
+    }
+
+    /**
+     * 面板打开时主动读一次当前剪贴板：复制发生在别的 App 里、键盘没露面时，
+     * 系统可能不给后台输入法发变化通知/读不到内容，只靠监听就会漏掉刚复制的
+     * 那一条（剪刀点开是空的）。键盘露面后是前台，这时读得到。
+     * 已处理过的同一条（时间戳相同）不重复进，删掉/清空后也不会复活。
+     */
+    fun importCurrentClip() {
+        if (!enabledPref.getValue()) return
+        val clip = runCatching { clipboardManager.primaryClip }.getOrNull() ?: return
+        ingest(clip)
+    }
+
+    private fun seenPrefs() =
+        appContext.getSharedPreferences("clipboard_helper", Context.MODE_PRIVATE)
+
+    private fun markCurrentClipSeen() {
+        if (!::appContext.isInitialized) return
+        val ts = runCatching { clipboardManager.primaryClip?.description?.timestamp }
+            .getOrNull() ?: return
+        if (ts > 0) {
+            lastClipTimestamp = ts
+            seenPrefs().edit().putLong("last_clip_timestamp", ts).apply()
+        }
+    }
+
+    private fun ingest(clip: android.content.ClipData) {
+        if (!::clbDao.isInitialized) return
+        // 敏感内容（密码/验证码，系统标了 IS_SENSITIVE）不进历史。
+        if (Build.VERSION.SDK_INT >= 33 &&
+            clip.description.extras?.getBoolean(
+                "android.content.extra.IS_SENSITIVE", false,
+            ) == true
+        ) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val timestamp = clip.description.timestamp
-            if (timestamp == lastClipTimestamp) return
+            val seen = if (::appContext.isInitialized) {
+                seenPrefs().getLong("last_clip_timestamp", -1L)
+            } else -1L
+            if (timestamp > 0 && (timestamp == lastClipTimestamp || timestamp == seen)) return
             lastClipTimestamp = timestamp
+            if (::appContext.isInitialized && timestamp > 0) {
+                seenPrefs().edit().putLong("last_clip_timestamp", timestamp).apply()
+            }
         } else {
             val timestamp = System.currentTimeMillis()
             val hash = clip.hashCode()

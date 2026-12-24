@@ -74,6 +74,9 @@ class KeyboardWindow(di: DI) :
     private lateinit var keyboardView: FrameLayout
     private var symbolSideBar: android.view.View? = null
 
+    /** 键盘切换回调（InputView 据此藏/显工具栏：符号页整块网格占满，不留工具栏行）。 */
+    var onAttachKeyboard: ((String) -> Unit)? = null
+
     companion object : ResidentWindow.Key {
         lateinit var currentKeyboard: Keyboard
 
@@ -184,6 +187,11 @@ class KeyboardWindow(di: DI) :
             keyboard.lastAsciiMode = keyboard.asciiMode
         }
 
+        keyboard.keyboardId = target
+        // 先落 currentKeyboard 再回调：回调里建工具栏会读它，
+        // 晚一步首次 attach 就 UninitializedPropertyAccessException 崩。
+        currentKeyboard = keyboard
+        onAttachKeyboard?.invoke(target)
         keyboard.also {
             runBlocking { _currentKeyboardHeight.emit(it.keyboardHeight) }
             if (it.isLock) lastLockKeyboardId = target
@@ -236,9 +244,14 @@ class KeyboardWindow(di: DI) :
             onSelect = { switchKeyboard(it) },
             onBack = { switchKeyboard(".last_lock") },
         )
+        // 侧栏与网格同高同顶：主题顶部留白 14dp，侧栏从留白下开始
+        val topMargin = context.dp(14)
         keyboardView.addView(
             bar,
-            FrameLayout.LayoutParams(width, FrameLayout.LayoutParams.MATCH_PARENT),
+            FrameLayout.LayoutParams(
+                width,
+                (currentKeyboard?.keyboardHeight ?: 0) - topMargin,
+            ).apply { this.topMargin = topMargin },
         )
         symbolSideBar = bar
     }

@@ -35,6 +35,13 @@ import org.json.JSONObject
 private fun dpOf(service: TrimeInputMethodService, v: Float): Int =
     (v * service.resources.displayMetrics.density).toInt()
 
+private fun menuLabelColor(colors: PanelColors): Int =
+    if (colors.bg == 0xFFEEEFF3.toInt() || Color.red(colors.bg) > 200) {
+        0xFF8E8E93.toInt()
+    } else {
+        colors.sub
+    }
+
 private fun toast(service: TrimeInputMethodService, msg: String) =
     Toast.makeText(service, msg, Toast.LENGTH_SHORT).show()
 
@@ -246,12 +253,33 @@ private class MenuIconView(
             }
             MenuIcon.VOICE -> mic(c, 12f, 3.5f, 5f, 9.5f)
             MenuIcon.SKIN -> {
+                // 照她截图：皮肤是唯一彩色图标，蓝上衣+白星，其余细线灰。
                 val p = Path()
                 p.moveTo(9f, 4f); p.lineTo(4.5f, 6.5f); p.lineTo(6f, 11f)
                 p.lineTo(8f, 10f); p.lineTo(8f, 20f); p.lineTo(16f, 20f)
                 p.lineTo(16f, 10f); p.lineTo(18f, 11f); p.lineTo(19.5f, 6.5f)
                 p.lineTo(15f, 4f); p.quadTo(12f, 7.5f, 9f, 4f); p.close()
-                c.drawPath(p, paint)
+                val shirt = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.FILL
+                    shader = android.graphics.LinearGradient(
+                        4f, 4f, 20f, 20f,
+                        intArrayOf(0xFF35C4F3.toInt(), 0xFF2E9BF6.toInt()),
+                        null, android.graphics.Shader.TileMode.CLAMP,
+                    )
+                }
+                c.drawPath(p, shirt)
+                val star = Path()
+                for (i in 0 until 10) {
+                    val r = if (i % 2 == 0) 3.4f else 1.5f
+                    val a = Math.toRadians(i * 36.0 - 90)
+                    val x = 12 + r * kotlin.math.cos(a).toFloat()
+                    val y = 13.5f + r * kotlin.math.sin(a).toFloat()
+                    if (i == 0) star.moveTo(x, y) else star.lineTo(x, y)
+                }
+                star.close()
+                c.drawPath(star, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.FILL; color = Color.WHITE
+                })
             }
             MenuIcon.FONT -> {
                 c.drawArc(RectF(8.5f, 3f, 15.5f, 10f), 180f, 180f, false, paint)
@@ -455,7 +483,7 @@ object MenuPanel {
         // 顶栏照截图：圆形头像 + 名字 = 登录账号显示处，点进软件内「我的」个人页。
         val header = LinearLayout(service).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(20f), dp(12f), dp(14f), dp(4f))
+            setPadding(dp(40f), dp(12f), dp(32f), dp(2f))
         }
         val accountName = AccountStore.name(service)
         val loggedIn = AccountStore.loggedIn(service)
@@ -470,12 +498,12 @@ object MenuPanel {
                 service,
                 if (loggedIn) accountName.take(1).ifEmpty { "颜" } else "登",
                 AccountStore.palette(service),
-            ).apply { layoutParams = LinearLayout.LayoutParams(dp(34f), dp(34f)) },
+            ).apply { layoutParams = LinearLayout.LayoutParams(dp(30f), dp(30f)) },
         )
         accountArea.addView(TextView(service).apply {
             text = if (loggedIn) accountName else "点击登录"
-            textSize = 17f; setTextColor(colors.icon)
-            setPadding(dp(12f), 0, 0, 0)
+            textSize = 16f; setTextColor(menuLabelColor(colors))
+            setPadding(dp(11f), 0, 0, 0)
         })
         header.addView(accountArea)
         header.addView(MenuIconView(service, MenuIcon.RETURN, colors.icon).apply {
@@ -487,7 +515,7 @@ object MenuPanel {
         for ((icon, label) in items) {
             val cell = LinearLayout(service).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-                setPadding(0, dp(7f), 0, dp(7f))
+                setPadding(0, dp(16f), 0, dp(13f))
                 layoutParams = GridLayout.LayoutParams().apply {
                     width = 0; columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
                 }
@@ -497,11 +525,7 @@ object MenuPanel {
             cell.addView(MenuIconView(service, icon, colors.icon).apply {
                 layoutParams = LinearLayout.LayoutParams(dp(27f), dp(27f))
             })
-            val placeholder = label in setOf(
-                "Mara 助手", "BiuBiu神器", "跨屏输入", "游戏键盘",
-                "皮肤", "字体", "字体大小", "键盘透明度", "定制工具栏",
-            )
-            if (placeholder) cell.alpha = 0.55f
+            // 照她截图所有标签同色同大小，不用灰度区分暂无项（点了会提示暂无）。
             val active = when (label) {
                 "夜间模式" -> runCatching {
                     val schemes = ThemeManager.activeTheme.presetColorSchemes
@@ -513,9 +537,9 @@ object MenuPanel {
             }
             cell.addView(TextView(service).apply {
                 text = if (active) "$label·开" else label
-                textSize = if (placeholder) 11f else 12f; gravity = Gravity.CENTER
-                setTextColor(if (active) 0xFF2E7CF6.toInt() else colors.sub)
-                setPadding(0, dp(4f), 0, 0)
+                textSize = 13f; gravity = Gravity.CENTER
+                setTextColor(if (active) 0xFF2E7CF6.toInt() else menuLabelColor(colors))
+                setPadding(0, dp(7f), 0, 0)
             })
             grid.addView(cell)
         }
@@ -932,8 +956,8 @@ object TranslateBar {
                 shape = GradientDrawable.OVAL
                 setStroke(dp(2f), colors.text)
             }
-            setPadding(dp(8f), dp(4f), dp(8f), dp(4f))
-            layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
+            setPadding(0, 0, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(dp(28f), dp(28f)).apply {
                 marginStart = dp(8f)
             }
             setOnClickListener { translate(service) }
@@ -950,7 +974,7 @@ object TranslateBar {
         pill.addView(textView)
         root.addView(pill)
         closeView = TextView(service).apply {
-            text = "关闭"; textSize = 15f; setTextColor(colors.text)
+            text = "取消"; textSize = 15f; setTextColor(colors.text)
             setPadding(dp(14f), dp(6f), dp(2f), dp(6f))
             setOnClickListener { dismiss() }
         }
@@ -959,7 +983,7 @@ object TranslateBar {
     }
 
     private fun refresh() {
-        closeView?.text = if (buffer.isEmpty()) "关闭" else "取消"
+        closeView?.text = "取消"
         val colors = PanelColors.current()
         textView?.apply {
             if (buffer.isEmpty()) {
@@ -1064,7 +1088,7 @@ object MyPage {
         // 顶栏：返回箭头 + 我的
         val header = LinearLayout(service).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14f), dp(8f), dp(20f), dp(2f))
+            setPadding(dp(14f), dp(4f), dp(20f), dp(0f))
         }
         header.addView(MenuIconView(service, MenuIcon.RETURN, colors.icon).apply {
             layoutParams = LinearLayout.LayoutParams(dp(42f), dp(34f))
@@ -1082,7 +1106,7 @@ object MyPage {
             background = GradientDrawable().apply {
                 cornerRadius = dp(16f).toFloat(); setColor(colors.card)
             }
-            setPadding(dp(18f), dp(9f), dp(18f), dp(9f))
+            setPadding(dp(18f), dp(7f), dp(18f), dp(7f))
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
                 marginStart = dp(16f); marginEnd = dp(16f); topMargin = dp(10f)
             }
@@ -1092,7 +1116,7 @@ object MyPage {
                 service,
                 if (loggedIn) name.take(1).ifEmpty { "颜" } else "登",
                 AccountStore.palette(service),
-            ).apply { layoutParams = LinearLayout.LayoutParams(dp(48f), dp(48f)) },
+            ).apply { layoutParams = LinearLayout.LayoutParams(dp(42f), dp(42f)) },
         )
         val nameCol = LinearLayout(service).apply {
             orientation = LinearLayout.VERTICAL
@@ -1142,7 +1166,7 @@ object MyPage {
             background = GradientDrawable().apply {
                 cornerRadius = dp(16f).toFloat(); setColor(colors.card)
             }
-            setPadding(dp(18f), dp(10f), dp(18f), dp(10f))
+            setPadding(dp(18f), dp(8f), dp(18f), dp(8f))
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
                 marginStart = dp(16f); marginEnd = dp(16f); topMargin = dp(10f)
             }
@@ -1153,7 +1177,7 @@ object MyPage {
                 layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
             }
             col.addView(TextView(service).apply {
-                text = "%,d".format(value); textSize = 22f
+                text = "%,d".format(value); textSize = 20f
                 setTextColor(colors.text); gravity = Gravity.CENTER
             })
             col.addView(TextView(service).apply {
@@ -1178,7 +1202,7 @@ object MyPage {
         // 每日报告：最近 14 天，每天一条
         scroll.addView(TextView(service).apply {
             text = "每日报告"; textSize = 15f; setTextColor(colors.text)
-            setPadding(dp(20f), dp(12f), dp(20f), dp(2f))
+            setPadding(dp(20f), dp(10f), dp(20f), dp(0f))
         })
         val report = InputStats.dailyReport(service, 14)
         val maxCount = report.maxOf { it.second }.coerceAtLeast(1L)
@@ -1186,7 +1210,7 @@ object MyPage {
             val (date, count) = entry
             val r = LinearLayout(service).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(20f), dp(5f), dp(20f), dp(5f))
+                setPadding(dp(20f), dp(3f), dp(20f), dp(3f))
             }
             r.addView(TextView(service).apply {
                 text = when (index) { 0 -> "今天"; 1 -> "昨天"; else -> date.substring(5) }

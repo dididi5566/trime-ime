@@ -52,9 +52,22 @@ class LiquidItemUi(
         add(content, lParams(matchParent, matchParent))
     }
 
+    var asKey: Boolean = false
+        set(value) {
+            field = value
+            refreshColors()
+        }
+
     /** Restyles the item after a scheme switch. */
     fun refreshColors() {
         mainText.setTextColor(scope.colors.keyTextColor)
-        content.background = null
+        content.background = if (asKey) {
+            android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = ctx.dp(8).toFloat()
+                setColor(scope.colors.keyBackColor)
+            }
+        } else {
+            null
+        }
     }
 }

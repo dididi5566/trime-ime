@@ -41,7 +41,7 @@ class ClipboardBeanUi(
             maxLines = 4
             textSize = 16f
             typeface = theme.fonts.key
-            setPaddingDp(16, 8, 16, 8)
+            setPaddingDp(16, 8, 34, 8)
             includeFontPadding = false
             gravity = android.view.Gravity.CENTER_VERTICAL
             ellipsize = TextUtils.TruncateAt.END
@@ -53,7 +53,7 @@ class ClipboardBeanUi(
             imageDrawable =
                 drawable(R.drawable.ic_baseline_push_pin_24)!!.apply {
                     setTint(scope.colors.keySymbolColor)
-                    setAlpha(0.3f)
+                    setAlpha(0.55f)
                 }
         }
 
@@ -67,9 +67,9 @@ class ClipboardBeanUi(
             )
             add(
                 pin,
-                lParams(dp(12), dp(12)) {
-                    bottomOfParent(dp(2))
-                    endOfParent(dp(2))
+                lParams(dp(16), dp(16)) {
+                    centerVertically()
+                    endOfParent(dp(10))
                 },
             )
         }
