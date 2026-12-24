@@ -16,6 +16,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import com.osfans.trime.R
+import com.osfans.trime.data.db.ClipboardHelper
 import com.osfans.trime.data.db.CollectionHelper
 import com.osfans.trime.data.db.DatabaseBean
 import com.osfans.trime.data.prefs.AppPrefs
@@ -52,11 +53,19 @@ class ClipboardWindow(di: DI, private val initialTab: Int = 0) : BoardWindow.Bar
     private val prefs = AppPrefs.defaultInstance().clipboard
     private val clipboardReturnAfterPaste by prefs.clipboardReturnAfterPaste
 
-    // 只要常用语：不再加载剪贴板数据（收集也已停，见 ClipboardHelper）。
+    // 入口决定形态：工具栏剪刀进来（initialTab=0）剪贴板+常用语双标签；
+    // 底栏右/菜单常用语进来（initialTab=1）只有常用语，不要剪贴板。
+    private val phrasesOnly = initialTab == 1
+    private var currentTab = initialTab
+
     private val collectionBeansPager by lazy {
         Pager(PagingConfig(pageSize = 16)) { CollectionHelper.allBeans() }
     }
+    private val clipboardBeansPager by lazy {
+        Pager(PagingConfig(pageSize = 16)) { ClipboardHelper.allBeans() }
+    }
     private var collectionBeansSubmitJob: Job? = null
+    private var clipboardBeansSubmitJob: Job? = null
 
     private val collectionBeansAdapter by lazy {
         object : ClipboardAdapter(scope) {
@@ -114,6 +123,88 @@ class ClipboardWindow(di: DI, private val initialTab: Int = 0) : BoardWindow.Bar
         }
     }
 
+    private val clipboardBeansAdapter by lazy {
+        object : ClipboardAdapter(scope) {
+            override fun onPaste(bean: DatabaseBean) {
+                val text = bean.text ?: return
+                service.commitText(text)
+                if (clipboardReturnAfterPaste) {
+                    windowManager.attachWindow(KeyboardWindow)
+                }
+            }
+
+            override fun onEdit(id: Int) {
+                AppUtils.launchClipEdit(context, id, ClipEditActivity.FROM_CLIPBOARD)
+            }
+
+            override fun onShare(bean: DatabaseBean) {
+                bean.text?.let { launchTextSharing(it) }
+            }
+
+            override fun onSegment(bean: DatabaseBean) {
+                bean.text?.let { windowManager.attachWindow(SegmentsWindow(di, it)) }
+            }
+
+            override fun onCollect(bean: DatabaseBean) {
+                bean.text?.let {
+                    CollectionHelper.addNewBean(it)
+                    Toast.makeText(service, "已收藏到常用语", Toast.LENGTH_SHORT).show()
+                }
+            }
+
+            override fun onPin(id: Int) {
+                service.lifecycleScope.launch { ClipboardHelper.pin(id) }
+            }
+
+            override fun onUnpin(id: Int) {
+                service.lifecycleScope.launch { ClipboardHelper.unpin(id) }
+            }
+
+            override fun onDelete(id: Int) {
+                service.lifecycleScope.launch {
+                    val text = ClipboardHelper.get(id)?.text.orEmpty()
+                    val dialog = AlertDialog.Builder(context)
+                        .setTitle("删除这条剪贴板")
+                        .setMessage(text.take(80))
+                        .setPositiveButton("删除") { _, _ ->
+                            service.lifecycleScope.launch {
+                                ClipboardHelper.delete(id)
+                                Toast.makeText(service, "已删除", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                        .setNegativeButton(R.string.cancel, null)
+                        .create()
+                    runCatching { service.showDialog(dialog) }
+                }
+            }
+
+            override val enableCollection: Boolean = true
+        }
+    }
+
+    private val clipboardPage by lazy {
+        ClipboardPageUi(context, scope).apply {
+            recyclerView.apply {
+                layoutManager = verticalLayoutManager()
+                adapter = clipboardBeansAdapter
+            }
+        }
+    }
+
+    private val clipEmptyView by lazy {
+        TextView(context).apply {
+            text = "暂无剪贴板内容\n复制文字后会出现在这里"
+            textSize = 15f
+            gravity = Gravity.CENTER
+            setTextColor(scope.colors.commentTextColor)
+            visibility = View.GONE
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+        }
+    }
+
     private val emptyView by lazy {
         TextView(context).apply {
             text = "暂无常用语\n点右上角 + 添加"
@@ -154,19 +245,51 @@ class ClipboardWindow(di: DI, private val initialTab: Int = 0) : BoardWindow.Bar
                 }
             },
         )
-        // 只要常用语，不要剪贴板：只有一页。
+        (clipboardPage.root as? ViewGroup)?.let { page ->
+            (clipEmptyView.parent as? ViewGroup)?.removeView(clipEmptyView)
+            page.addView(clipEmptyView)
+        }
+        clipboardBeansAdapter.addLoadStateListener { states ->
+            val done = states.refresh is androidx.paging.LoadState.NotLoading
+            clipEmptyView.visibility =
+                if (done && clipboardBeansAdapter.itemCount == 0) View.VISIBLE else View.GONE
+        }
         clipboardPagesAdapter = object : ClipboardPagesAdapter() {
-            override fun getItemCount(): Int = 1
-            override fun onCreatePage(position: Int): ClipboardPageUi = collectionPage
+            override fun getItemCount(): Int = if (phrasesOnly) 1 else 2
+            override fun onCreatePage(position: Int): ClipboardPageUi =
+                if (phrasesOnly || position == 1) collectionPage else clipboardPage
         }
         viewPager.apply {
             adapter = clipboardPagesAdapter
-            isUserInputEnabled = false
+            isUserInputEnabled = !phrasesOnly
+            registerOnPageChangeCallback(
+                object : androidx.viewpager2.widget.ViewPager2.OnPageChangeCallback() {
+                    override fun onPageSelected(position: Int) {
+                        currentTab = if (phrasesOnly) 1 else position
+                        titleUi.setTabs(phrasesOnly, currentTab)
+                        titleUi.addButton.contentDescription =
+                            if (currentTab == 1) "添加常用语" else "清空剪贴板"
+                    }
+                },
+            )
+        }
+        titleUi.setTabs(phrasesOnly, currentTab)
+        titleUi.onTabSelected = { tab ->
+            if (!phrasesOnly) viewPager.setCurrentItem(tab, true)
         }
         titleUi.backButton.setOnClickListener {
             windowManager.attachWindow(KeyboardWindow)
         }
-        titleUi.addButton.setOnClickListener { promptAddPhrase() }
+        titleUi.addButton.setOnClickListener {
+            if (currentTab == 1) {
+                promptAddPhrase()
+            } else {
+                promptDeleteAll {
+                    ClipboardHelper.deleteAll(skipUnpinned = false)
+                    Toast.makeText(service, "剪贴板已清空", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
     }
 
     private fun promptAddPhrase() {
@@ -226,22 +349,42 @@ class ClipboardWindow(di: DI, private val initialTab: Int = 0) : BoardWindow.Bar
 
     override fun onAttached() {
         wasAttached = true
-        clipboardLayout.viewPager.setCurrentItem(0, false)
+        // 剪贴板收集：默认开；隐私输入开着时不强开。
+        val privacyOn = service.getSharedPreferences(
+            "menu_panel", android.content.Context.MODE_PRIVATE,
+        ).getBoolean("privacy_on", false)
+        if (!privacyOn && !prefs.clipboardListening.getValue()) {
+            prefs.clipboardListening.setValue(true)
+        }
+        clipboardLayout.viewPager.setCurrentItem(
+            if (phrasesOnly) 0 else currentTab, false,
+        )
+        clipboardLayout.titleUi.setTabs(phrasesOnly, currentTab)
         collectionBeansSubmitJob = service.lifecycleScope.launch {
             collectionBeansPager.flow.collect {
                 collectionBeansAdapter.submitData(it)
+            }
+        }
+        if (!phrasesOnly) {
+            clipboardBeansSubmitJob = service.lifecycleScope.launch {
+                clipboardBeansPager.flow.collect {
+                    clipboardBeansAdapter.submitData(it)
+                }
             }
         }
     }
 
     override fun onDetached() {
         collectionBeansAdapter.dismissPopupMenu()
+        clipboardBeansAdapter.dismissPopupMenu()
         collectionBeansSubmitJob?.cancel()
+        clipboardBeansSubmitJob?.cancel()
     }
 
     override fun refreshColors() {
         if (!wasAttached) return
         collectionBeansAdapter.refreshColors()
+        clipboardBeansAdapter.refreshColors()
     }
 
     override fun onCreateBarView(): View = clipboardLayout.titleUi.root

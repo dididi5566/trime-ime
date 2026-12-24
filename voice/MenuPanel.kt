@@ -79,8 +79,38 @@ internal class PanelColors private constructor(
     private fun copy(icon: Int = this.icon, sub: Int = this.sub) = PanelColors(bg, card, text, sub, icon, chip, hint)
 }
 
-/** 默认头像：渐变圆 + 白色「颜」字，不放真人照片。 */
-private class AvatarView(context: android.content.Context) : View(context) {
+/** 头像配色：登录账号可选，存本地。 */
+internal val AVATAR_PALETTES = listOf(
+    intArrayOf(0xFF7C6CF0.toInt(), 0xFF4A90E2.toInt(), 0xFF2FC3E6.toInt()),
+    intArrayOf(0xFFFF8A65.toInt(), 0xFFFF5E8A.toInt(), 0xFFC86DD7.toInt()),
+    intArrayOf(0xFF43CEA2.toInt(), 0xFF185A9D.toInt(), 0xFF2FC3E6.toInt()),
+    intArrayOf(0xFFF6C453.toInt(), 0xFFF08A24.toInt(), 0xFFE4572E.toInt()),
+    intArrayOf(0xFF5B5BD6.toInt(), 0xFF8E44AD.toInt(), 0xFFD63384.toInt()),
+    intArrayOf(0xFF11998E.toInt(), 0xFF38EF7D.toInt(), 0xFF11998E.toInt()),
+)
+
+/** 本地账号：名字/头像配色/登录态存 SharedPreferences，默认她本人颜拓已登录。 */
+internal object AccountStore {
+    private fun sp(ctx: android.content.Context) =
+        ctx.getSharedPreferences("account", android.content.Context.MODE_PRIVATE)
+    fun name(ctx: android.content.Context): String = sp(ctx).getString("name", "颜拓") ?: "颜拓"
+    fun loggedIn(ctx: android.content.Context): Boolean = sp(ctx).getBoolean("logged_in", true)
+    fun palette(ctx: android.content.Context): Int =
+        sp(ctx).getInt("palette", 0).coerceIn(0, AVATAR_PALETTES.lastIndex)
+    fun login(ctx: android.content.Context, name: String) =
+        sp(ctx).edit().putString("name", name).putBoolean("logged_in", true).apply()
+    fun logout(ctx: android.content.Context) =
+        sp(ctx).edit().putBoolean("logged_in", false).apply()
+    fun setPalette(ctx: android.content.Context, index: Int) =
+        sp(ctx).edit().putInt("palette", index).apply()
+}
+
+/** 头像：渐变圆 + 白色名字首字，不放真人照片。 */
+internal class AvatarView(
+    context: android.content.Context,
+    private val letter: String = "颜",
+    private val paletteIndex: Int = 0,
+) : View(context) {
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
         textAlign = Paint.Align.CENTER
@@ -94,7 +124,7 @@ private class AvatarView(context: android.content.Context) : View(context) {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = android.graphics.LinearGradient(
                 cx - r, cy - r, cx + r, cy + r,
-                intArrayOf(0xFF7C6CF0.toInt(), 0xFF4A90E2.toInt(), 0xFF2FC3E6.toInt()),
+                AVATAR_PALETTES[paletteIndex.coerceIn(0, AVATAR_PALETTES.lastIndex)],
                 null, android.graphics.Shader.TileMode.CLAMP,
             )
         }
@@ -109,7 +139,7 @@ private class AvatarView(context: android.content.Context) : View(context) {
         c.drawCircle(cx, cy, r, gloss)
         textPaint.textSize = r * 1.05f
         val fm = textPaint.fontMetrics
-        c.drawText("颜", cx, cy - (fm.ascent + fm.descent) / 2f, textPaint)
+        c.drawText(letter, cx, cy - (fm.ascent + fm.descent) / 2f, textPaint)
     }
 }
 
@@ -422,19 +452,32 @@ object MenuPanel {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(colors.bg)
         }
-        // 顶栏照截图：圆形头像 + 颜拓，右侧返回箭头。
+        // 顶栏照截图：圆形头像 + 名字 = 登录账号显示处，点进软件内「我的」个人页。
         val header = LinearLayout(service).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(20f), dp(12f), dp(14f), dp(4f))
         }
-        header.addView(AvatarView(service).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(34f), dp(34f))
-        })
-        header.addView(TextView(service).apply {
-            text = "颜拓"; textSize = 17f; setTextColor(colors.icon)
-            setPadding(dp(12f), 0, 0, 0)
+        val accountName = AccountStore.name(service)
+        val loggedIn = AccountStore.loggedIn(service)
+        val accountArea = LinearLayout(service).apply {
+            gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            contentDescription = "我的账号"
+            setOnClickListener { dismiss(); MyPage.show(service) }
+        }
+        accountArea.addView(
+            AvatarView(
+                service,
+                if (loggedIn) accountName.take(1).ifEmpty { "颜" } else "登",
+                AccountStore.palette(service),
+            ).apply { layoutParams = LinearLayout.LayoutParams(dp(34f), dp(34f)) },
+        )
+        accountArea.addView(TextView(service).apply {
+            text = if (loggedIn) accountName else "点击登录"
+            textSize = 17f; setTextColor(colors.icon)
+            setPadding(dp(12f), 0, 0, 0)
         })
+        header.addView(accountArea)
         header.addView(MenuIconView(service, MenuIcon.RETURN, colors.icon).apply {
             layoutParams = LinearLayout.LayoutParams(dp(42f), dp(34f))
             setOnClickListener { dismiss() }
@@ -729,6 +772,7 @@ object TranslateBar {
     private var textView: TextView? = null
     private var dirView: TextView? = null
     private var translateButton: TextView? = null
+    private var closeView: TextView? = null
     private var translating = false
     // 代次：每次关闭/取消 +1，迟到的翻译结果凭代次作废，取消后绝不上屏。
     private var generation = 0
@@ -776,6 +820,7 @@ object TranslateBar {
         textView = null
         dirView = null
         translateButton = null
+        closeView = null
     }
 
     fun toggle(service: TrimeInputMethodService) {
@@ -838,15 +883,17 @@ object TranslateBar {
         }
         pill.addView(textView)
         root.addView(pill)
-        root.addView(TextView(service).apply {
-            text = "取消"; textSize = 15f; setTextColor(colors.text)
+        closeView = TextView(service).apply {
+            text = "关闭"; textSize = 15f; setTextColor(colors.text)
             setPadding(dp(14f), dp(6f), dp(2f), dp(6f))
             setOnClickListener { dismiss() }
-        })
+        }
+        root.addView(closeView)
         if (service.attachOverlay(root, topOnly = true, heightDp = 56)) overlay = root
     }
 
     private fun refresh() {
+        closeView?.text = if (buffer.isEmpty()) "关闭" else "取消"
         val colors = PanelColors.current()
         textView?.apply {
             if (buffer.isEmpty()) {
@@ -918,5 +965,297 @@ object TranslateBar {
                 }
             }
         }.start()
+    }
+}
+
+/**
+ * 「我的」个人页：点菜单顶栏头像/名字进来。本地账号：改名、换头像配色、
+ * 常用语/剪贴板条数、设置入口、版本、退出/登录。左上返回箭头回菜单。
+ */
+object MyPage {
+    private var overlay: View? = null
+
+    fun isShowing() = overlay?.parent != null
+
+    fun dismiss() {
+        (overlay?.parent as? ViewGroup)?.removeView(overlay)
+        overlay = null
+    }
+
+    fun show(service: TrimeInputMethodService) {
+        dismiss()
+        MenuPanel.dismiss()
+        KeyboardSelectPanel.dismiss()
+        TranslateBar.dismiss()
+        fun dp(v: Float) = dpOf(service, v)
+        val colors = PanelColors.current()
+        val name = AccountStore.name(service)
+        val loggedIn = AccountStore.loggedIn(service)
+        val root = LinearLayout(service).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(colors.bg)
+        }
+        // 顶栏：返回箭头 + 我的
+        val header = LinearLayout(service).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14f), dp(8f), dp(20f), dp(2f))
+        }
+        header.addView(MenuIconView(service, MenuIcon.RETURN, colors.icon).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(42f), dp(34f))
+            contentDescription = "返回菜单"
+            setOnClickListener { dismiss(); MenuPanel.toggle(service) }
+        })
+        header.addView(TextView(service).apply {
+            text = "我的"; textSize = 19f; setTextColor(colors.text)
+            setPadding(dp(6f), 0, 0, 0)
+        })
+        root.addView(header)
+        // 账号卡：头像 + 名字 + 状态
+        val card = LinearLayout(service).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable().apply {
+                cornerRadius = dp(16f).toFloat(); setColor(colors.card)
+            }
+            setPadding(dp(18f), dp(12f), dp(18f), dp(12f))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                marginStart = dp(16f); marginEnd = dp(16f); topMargin = dp(10f)
+            }
+        }
+        card.addView(
+            AvatarView(
+                service,
+                if (loggedIn) name.take(1).ifEmpty { "颜" } else "登",
+                AccountStore.palette(service),
+            ).apply { layoutParams = LinearLayout.LayoutParams(dp(48f), dp(48f)) },
+        )
+        val nameCol = LinearLayout(service).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14f), 0, 0, 0)
+        }
+        nameCol.addView(TextView(service).apply {
+            text = if (loggedIn) name else "未登录"
+            textSize = 20f; setTextColor(colors.text)
+        })
+        nameCol.addView(TextView(service).apply {
+            text = if (loggedIn) "本地账号 · 数据只存这台手机" else "点下面登录，名字头像存本地"
+            textSize = 13f; setTextColor(colors.sub)
+            setPadding(0, dp(4f), 0, 0)
+        })
+        card.addView(nameCol)
+        root.addView(card)
+
+        fun row(label: String, value: String = "", onClick: () -> Unit): View {
+            val r = LinearLayout(service).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(14f).toFloat(); setColor(colors.card)
+                }
+                setPadding(dp(18f), dp(15f), dp(18f), dp(15f))
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                    marginStart = dp(16f); marginEnd = dp(16f); topMargin = dp(10f)
+                }
+                setOnClickListener { onClick() }
+            }
+            r.addView(TextView(service).apply {
+                text = label; textSize = 16f; setTextColor(colors.text)
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            })
+            if (value.isNotEmpty()) r.addView(TextView(service).apply {
+                text = value; textSize = 14f; setTextColor(colors.sub)
+            })
+            r.addView(TextView(service).apply {
+                text = " ›"; textSize = 16f; setTextColor(colors.sub)
+            })
+            return r
+        }
+
+        val scroll = LinearLayout(service).apply { orientation = LinearLayout.VERTICAL }
+        // 输入统计卡：今日 / 累计，点开看每日报告
+        val statsCard = LinearLayout(service).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                cornerRadius = dp(16f).toFloat(); setColor(colors.card)
+            }
+            setPadding(dp(18f), dp(10f), dp(18f), dp(10f))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                marginStart = dp(16f); marginEnd = dp(16f); topMargin = dp(10f)
+            }
+        }
+        fun statCol(label: String, value: Long): View {
+            val col = LinearLayout(service).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            }
+            col.addView(TextView(service).apply {
+                text = "%,d".format(value); textSize = 22f
+                setTextColor(colors.text); gravity = Gravity.CENTER
+            })
+            col.addView(TextView(service).apply {
+                text = label; textSize = 13f
+                setTextColor(colors.sub); gravity = Gravity.CENTER
+                setPadding(0, dp(2f), 0, 0)
+            })
+            return col
+        }
+        statsCard.addView(LinearLayout(service).apply {
+            addView(statCol("今日输入（字）", InputStats.today(service)))
+            addView(statCol("累计输入（字）", InputStats.total(service)))
+        })
+        val firstDay = InputStats.firstDay(service)
+        statsCard.addView(TextView(service).apply {
+            text = if (firstDay != null) "自 $firstDay 开始统计 · 只记字数不记内容"
+            else "开始打字后这里会记字数 · 只记字数不记内容"
+            textSize = 12f; setTextColor(colors.sub); gravity = Gravity.CENTER
+            setPadding(0, dp(8f), 0, 0)
+        })
+        scroll.addView(statsCard)
+        // 每日报告：最近 14 天，每天一条
+        scroll.addView(TextView(service).apply {
+            text = "每日报告"; textSize = 15f; setTextColor(colors.text)
+            setPadding(dp(20f), dp(12f), dp(20f), dp(2f))
+        })
+        val report = InputStats.dailyReport(service, 14)
+        val maxCount = report.maxOf { it.second }.coerceAtLeast(1L)
+        for ((index, entry) in report.withIndex()) {
+            val (date, count) = entry
+            val r = LinearLayout(service).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(20f), dp(5f), dp(20f), dp(5f))
+            }
+            r.addView(TextView(service).apply {
+                text = when (index) { 0 -> "今天"; 1 -> "昨天"; else -> date.substring(5) }
+                textSize = 14f; setTextColor(colors.sub)
+                layoutParams = LinearLayout.LayoutParams(dp(64f), -2)
+            })
+            // 字数条：按当天占最大值比例
+            val barWrap = FrameLayout(service).apply {
+                layoutParams = LinearLayout.LayoutParams(0, dp(10f), 1f)
+            }
+            barWrap.addView(View(service).apply {
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(5f).toFloat(); setColor(colors.chip)
+                }
+                layoutParams = FrameLayout.LayoutParams(-1, -1)
+            })
+            if (count > 0) {
+                barWrap.addView(View(service).apply {
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(5f).toFloat()
+                        setColor(0xFF2E7CF6.toInt())
+                    }
+                    layoutParams = FrameLayout.LayoutParams(0, -1).apply {
+                        // 宽度在布局后按比例设，先占位，post 里改
+                    }
+                    post {
+                        val w = (barWrap.width * count.toFloat() / maxCount).toInt()
+                            .coerceAtLeast(dp(10f))
+                        layoutParams = FrameLayout.LayoutParams(w, -1)
+                    }
+                })
+            }
+            r.addView(barWrap)
+            r.addView(TextView(service).apply {
+                text = "%,d 字".format(count); textSize = 14f
+                setTextColor(colors.text); gravity = Gravity.END
+                layoutParams = LinearLayout.LayoutParams(dp(84f), -2)
+            })
+            scroll.addView(r)
+        }
+
+        if (loggedIn) {
+            scroll.addView(row("改名字") { promptName(service, name) })
+            scroll.addView(row("换头像颜色") { promptPalette(service) })
+        } else {
+            scroll.addView(row("登录") { promptName(service, name) })
+        }
+        val phraseRow = row("常用语", "…") { dismiss(); service.showClipboard(1) }
+        scroll.addView(phraseRow)
+        val clipRow = row("剪贴板", "…") { dismiss(); service.showClipboard(0) }
+        scroll.addView(clipRow)
+        scroll.addView(row("设置") { dismiss(); openSettings(service) })
+        scroll.addView(row("版本", "v" + com.osfans.trime.BuildConfig.RELEASE_NUMBER) {
+            toast(service, "已是软件内更新，打开软件自动检查")
+        })
+        if (loggedIn) {
+            scroll.addView(row("退出登录") {
+                AccountStore.logout(service)
+                toast(service, "已退出登录")
+                show(service)
+            })
+        }
+        root.addView(ScrollView(service).apply {
+            isVerticalScrollBarEnabled = false
+            layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
+            addView(scroll)
+        })
+        if (service.attachOverlay(root, topOnly = false)) overlay = root
+        // 条数异步读库，回来更新行尾数字
+        Thread {
+            val phrases = runCatching {
+                kotlinx.coroutines.runBlocking {
+                    com.osfans.trime.data.db.CollectionHelper.count()
+                }
+            }.getOrNull()
+            val clips = runCatching {
+                kotlinx.coroutines.runBlocking {
+                    com.osfans.trime.data.db.ClipboardHelper.count()
+                }
+            }.getOrNull()
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                fun setValue(r: View, v: Int?) {
+                    val tv = (r as? ViewGroup)?.let { g ->
+                        (0 until g.childCount).map { g.getChildAt(it) }
+                            .filterIsInstance<TextView>().getOrNull(1)
+                    }
+                    if (tv != null && v != null) tv.text = "$v 条"
+                }
+                setValue(phraseRow, phrases)
+                setValue(clipRow, clips)
+            }
+        }.start()
+    }
+
+    private fun promptName(service: TrimeInputMethodService, current: String) {
+        val input = android.widget.EditText(service).apply {
+            setText(current); hint = "输入名字"
+            setSelection(text.length)
+            isFocusable = true; isFocusableInTouchMode = true
+        }
+        val dialog = AlertDialog.Builder(service)
+            .setTitle(if (AccountStore.loggedIn(service)) "改名字" else "登录")
+            .setView(input)
+            .setPositiveButton("保存") { _, _ ->
+                val n = input.text.toString().trim()
+                if (n.isEmpty()) {
+                    toast(service, "名字不能为空")
+                } else {
+                    AccountStore.login(service, n)
+                    toast(service, "已保存")
+                    show(service)
+                }
+            }
+            .setNegativeButton("取消", null)
+            .create()
+        runCatching {
+            service.showDialog(dialog)
+            input.requestFocus()
+            dialog.window?.setSoftInputMode(
+                android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE,
+            )
+        }.onFailure { toast(service, "打不开输入框") }
+    }
+
+    private fun promptPalette(service: TrimeInputMethodService) {
+        val names = arrayOf("紫蓝", "粉橙", "青蓝", "金橙", "紫红", "翠绿")
+        val dialog = AlertDialog.Builder(service)
+            .setTitle("换头像颜色")
+            .setItems(names) { _, which ->
+                AccountStore.setPalette(service, which)
+                show(service)
+            }
+            .setNegativeButton("取消", null)
+            .create()
+        runCatching { service.showDialog(dialog) }
+            .onFailure { toast(service, "打不开选择框") }
     }
 }

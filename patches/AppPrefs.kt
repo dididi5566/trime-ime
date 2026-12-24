@@ -395,8 +395,8 @@ class AppPrefs(
             const val CLIPBOARD_SUGGESTION_TIMEOUT = "clipboard_suggestion_timeout"
             const val CLIPBOARD_RETURN_AFTER_PASTE = "clipboard_return_after_paste"
         }
-        // 常用语模式：剪贴板收集默认关。
-        val clipboardListening = switch(R.string.clipboard_listening, CLIPBOARD_LISTENING, false)
+        // 剪贴板收集默认开（工具栏剪刀）；隐私输入可关。
+        val clipboardListening = switch(R.string.clipboard_listening, CLIPBOARD_LISTENING, true)
         val clipboardLimit = int(
             R.string.clipboard_limit,
             CLIPBOARD_LIMIT,

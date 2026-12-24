@@ -25,6 +25,7 @@ import com.osfans.trime.ime.keyboard.KeyboardPrefs.isLandscapeMode
 import com.osfans.trime.ime.popup.PopupDelegate
 import com.osfans.trime.ime.window.BoardWindow
 import com.osfans.trime.ime.window.ResidentWindow
+import com.osfans.trime.util.createNumberSideBar
 import com.osfans.trime.util.createSymbolSideBar
 import com.osfans.trime.util.isLandscape
 import kotlinx.coroutines.channels.BufferOverflow
@@ -214,6 +215,19 @@ class KeyboardWindow(di: DI) :
     private fun updateSymbolSideBar(target: String) {
         symbolSideBar?.let { keyboardView.removeView(it) }
         symbolSideBar = null
+        if (target == "number") {
+            val width = (computeAllowedWidth() * 0.168f).toInt()
+            val bar = createNumberSideBar(context) { service.commitText(it) }
+            keyboardView.addView(
+                bar,
+                FrameLayout.LayoutParams(
+                    width,
+                    (currentKeyboard?.keyboardHeight ?: 0) * 3 / 4,
+                ),
+            )
+            symbolSideBar = bar
+            return
+        }
         if (!target.startsWith("sym_mi_")) return
         val width = (computeAllowedWidth() * 0.15f).toInt()
         val bar = createSymbolSideBar(

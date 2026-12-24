@@ -41,6 +41,8 @@ import com.osfans.trime.ime.core.InputView
 import com.osfans.trime.ime.core.TrimeInputMethodService
 import com.osfans.trime.util.KeyboardSelectPanel
 import com.osfans.trime.util.MenuPanel
+import com.osfans.trime.util.MyPage
+import com.osfans.trime.data.db.ClipboardHelper
 import com.osfans.trime.util.TranslateBar
 import com.osfans.trime.util.VoiceInput
 import kotlinx.coroutines.CoroutineScope
@@ -310,7 +312,7 @@ class KeyboardScreenshotTest {
         val dark = scope.theme.presetColorSchemes["mi_dark"]!!
         // ColorScheme 是 Map 的 typealias，internal 方法名带模块后缀，按前缀找
         scope.javaClass.declaredMethods
-            .first { it.name.startsWith("updateScheme") }
+            .first { it.name.startsWith("updateScheme") && it.parameterCount == 1 }
             .apply { isAccessible = true }.invoke(scope, dark)
         // 真机切方案走 ColorManager 会 bump generation，Key 的颜色缓存靠它失效；
         // 测试里手动 bump，否则键面还停在浅色缓存。
@@ -450,6 +452,32 @@ class KeyboardScreenshotTest {
         if (sv != null) { val max = (sv.getChildAt(0).height - sv.height).coerceAtLeast(0); sv.scrollTo(0, max); idle() }
         shot("34-menu-bottom")
         MenuPanel.dismiss()
+        // v27：我的（账号+输入统计+每日报告）/ 剪贴板双标签
+        val statsPrefs = app.getSharedPreferences("input_stats", Context.MODE_PRIVATE)
+        val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+        val cal = java.util.Calendar.getInstance()
+        val ed = statsPrefs.edit().putLong("total", 128456L)
+            .putString("first_day", "2026-12-24")
+        val seedCounts = listOf(326L, 512L, 289L, 640L, 198L, 455L, 720L)
+        for (c in seedCounts) {
+            ed.putLong("day_" + fmt.format(cal.time), c)
+            cal.add(java.util.Calendar.DAY_OF_YEAR, -1)
+        }
+        ed.commit()
+        MyPage.show(service); waitAsync(); shot("36-my-page")
+        MyPage.dismiss()
+        runCatching { ClipboardHelper.init(app) }
+        runBlocking {
+            runCatching {
+                ClipboardHelper.deleteAll(skipUnpinned = false)
+                listOf("明天上午十点开会", "https://example.com/abc", "地址：南昌市红谷滩区")
+                    .forEachIndexed { i, t ->
+                        ClipboardHelper.insert(DatabaseBean(text = t, time = System.currentTimeMillis() - i * 60000))
+                    }
+            }
+        }
+        inputView.showClipboard(0); waitAsync(); shot("37-clipboard-tabs")
+        inputView.switchKeyboard("default")
         // 设置页
         runCatching {
             SetupActivity::class.java.getDeclaredField("shown").apply{isAccessible=true}.setBoolean(null,true)

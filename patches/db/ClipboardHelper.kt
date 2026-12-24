@@ -98,8 +98,7 @@ object ClipboardHelper :
     }
 
     fun init(context: Context) {
-        // 常用语模式：停止剪贴板收集，不注册系统剪贴板监听。
-        // 已存数据保留可读，但不再新增。
+        // 剪贴板收集恢复（工具栏剪刀进剪贴板）；隐私输入开时由开关关掉。
         clbDb =
             Room
                 .databaseBuilder(context, Database::class.java, "clipboard.db")
@@ -118,6 +117,10 @@ object ClipboardHelper :
     suspend fun haveUnpinned() = clbDao.haveUnpinned()
 
     fun allBeans() = clbDao.allBeans()
+
+    suspend fun count(): Int = clbDao.itemCount()
+
+    suspend fun insert(bean: DatabaseBean): Long = clbDao.insert(bean)
 
     suspend fun pin(id: Int) = clbDao.updatePinned(id, true)
 
@@ -159,8 +162,6 @@ object ClipboardHelper :
      * - [outputRules] 输出规则。如果剪贴板内容与规则匹配，则不通知剪贴板管理器。
      */
     override fun onPrimaryClipChanged() {
-        // 剪贴板收集已停用（常用语模式）：即使旧监听残留也不入库。
-        if (true) return
         val clip = clipboardManager.primaryClip ?: return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val timestamp = clip.description.timestamp

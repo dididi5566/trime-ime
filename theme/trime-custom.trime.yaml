@@ -727,12 +727,12 @@ tool_bar:
         type: rectangle
         corner_radius: 10
       foreground:
-        style: "icons/edit.png" #编辑（原剪刀剪贴板隐藏入口已删）
+        style: "icons/scissors.png" #剪刀=剪贴板（翻译旁边，她明确要保留）
         highlight: toolbar_icon_color
         normal: toolbar_icon_color  #字色（原图工具栏灰106,108,113）
         font_size: 18
         padding: 10
-      action: edit_keyboard
+      action: clipboard_panel
   #🔴中英文切换：
     - # mode_button
       background:
@@ -4074,32 +4074,33 @@ preset_keyboards:
   number:
     name: 数字
     ascii_mode: 0
-    width: 20
-    height: 56
-    horizontal_gap: 5
-    vertical_gap: 6
+    width: 22.6
+    height: 51
+    horizontal_gap: 6
+    vertical_gap: 7
     round_corner: 8
     keys:
-      - { click: '.', width: 15, key_back_color: off_key_back_color, __include: styl/off_key }
-      - { click: 1, width: 20 }
-      - { click: 2, width: 20 }
-      - { click: 3, width: 20 }
-      - { click: BS, width: 15, key_back_color: off_key_back_color, __include: styl/off_key }
-      - { click: '/', width: 15, key_back_color: off_key_back_color, __include: styl/off_key }
-      - { click: 4, width: 20 }
-      - { click: 5, width: 20 }
-      - { click: 6, width: 20 }
-      - { click: '*', width: 15, key_back_color: off_key_back_color, __include: styl/off_key }
-      - { click: '+', width: 15, key_back_color: off_key_back_color, __include: styl/off_key }
-      - { click: 7, width: 20 }
-      - { click: 8, width: 20 }
-      - { click: 9, width: 20 }
-      - { click: '#', width: 15, key_back_color: off_key_back_color, __include: styl/off_key }
-      - { click: space2, label: '⎵', width: 15, key_back_color: off_key_back_color, __include: styl/off_key }
-      - { click: Keyboard_symbols, label: 符, width: 20, key_back_color: off_key_back_color, __include: styl/off_key }
-      - { click: 0, width: 20 }
-      - { click: '-', width: 20, key_back_color: off_key_back_color, __include: styl/off_key }
-      - { click: Return, width: 15, key_back_color: off_key_back_color, __include: styl/off_key }
+      # 照她数字键盘截图量：左列125px灰、数字171px白、右列125px灰，键高119px、行距17px、列距15px
+      - { click: '', width: 16.8 } #左空列：./+-整条由代码侧栏绘制
+      - { click: 1, width: 22.6, key_text_size: 26 }
+      - { click: 2, width: 22.6, key_text_size: 26 }
+      - { click: 3, width: 22.6, key_text_size: 26 }
+      - { click: BS, width: 15.4, key_back_color: off_key_back_color, __include: styl/off_key }
+      - { click: '', width: 16.8 }
+      - { click: 4, width: 22.6, key_text_size: 26 }
+      - { click: 5, width: 22.6, key_text_size: 26 }
+      - { click: 6, width: 22.6, key_text_size: 26 }
+      - { click: '*', width: 15.4, key_back_color: off_key_back_color, key_text_size: 24, __include: styl/off_key }
+      - { click: '', width: 16.8 }
+      - { click: 7, width: 22.6, key_text_size: 26 }
+      - { click: 8, width: 22.6, key_text_size: 26 }
+      - { click: 9, width: 22.6, key_text_size: 26 }
+      - { click: '#', width: 15.4, key_back_color: off_key_back_color, key_text_size: 24, __include: styl/off_key }
+      - { click: Keyboard_symbols, label: 符, width: 16.8, key_back_color: off_key_back_color, key_text_size: 20, __include: styl/off_key }
+      - { click: kb_return_num, label: 返回, width: 23.1, key_back_color: off_key_back_color, key_text_size: 20, __include: styl/off_key }
+      - { click: 0, width: 22.4, key_text_size: 26 }
+      - { click: space2, label: '⎵', width: 22.6, key_back_color: off_key_back_color, key_text_size: 24, __include: styl/off_key }
+      - { click: Return, width: 15.4, key_back_color: off_key_back_color, __include: styl/off_key }
 
   14number: # 显式展开（原 __patch 列表源码 DSL 不支持，会触发回退）
     name: 数字
@@ -4709,6 +4710,8 @@ preset_keys:
   douhao_cn: { label: "，", text: "，" }
   juhao_cn: { label: "。", text: "。" }
   edit_keyboard: { label: '编辑', send: Eisu_toggle, select: edit }
+  clipboard_panel: { label: '剪贴板', send: FUNCTION, command: clipboard_window, option: "0" }
+  kb_return_num: { label: '返回', send: Eisu_toggle, select: default }
   t9punct: { label: '，。？', text: '，' }
   juhao: { label: ".", text: "." }
   zkhz: { label: "[", text: "[" }

@@ -688,6 +688,8 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         }
         lastCommittedText = text
         composingText = ""
+        // 输入统计：上屏计数（打字/候选/符号/表情/语音/翻译上屏都走这里）
+        com.osfans.trime.util.InputStats.record(this, text)
         InputFeedbackManager.textCommitSpeak(text)
     }
 

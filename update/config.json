@@ -1,11 +1,11 @@
 {
-  "version": 8,
-  "min_release": 26,
+  "version": 9,
+  "min_release": 27,
   "files": [
     {
       "source": "theme/trime-custom.trime.yaml",
       "target": "trime.yaml",
-      "sha256": "76619b6274721e17465016dcfe2e3cf71135c90ad8d660d4bc52eb7023f7cedc"
+      "sha256": "b9d112c927f4fa8bb5e425e52fc59b28cda1358e35098f8485f3570c38208ee7"
     },
     {
       "source": "dict/custom_phrase.txt",

@@ -146,3 +146,45 @@ fun createSymbolSideBar(
     )
     return root
 }
+
+/**
+ * 数字键盘左列：./+- 四个符号在一整条灰键里（照她截图，左列无横分隔），
+ * 占上 3 行高；底行「符」是主题键。主题预留左空列，这里盖上。
+ */
+fun createNumberSideBar(
+    context: Context,
+    onCommit: (String) -> Unit,
+): View {
+    val density = context.resources.displayMetrics.density
+    fun dp(v: Float) = (v * density).toInt()
+    val scope = runCatching { ColorManager.currentScope() }.getOrNull()
+    val bg = scope?.colors?.offKeyBackColor ?: 0xFFDDE2E8.toInt()
+    val textColor = scope?.colors?.keyTextColor ?: 0xFF161616.toInt()
+    val root = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(3f), dp(3.5f), dp(3f), dp(3.5f))
+    }
+    val symbols = listOf(".", "/", "+", "-")
+    symbols.forEachIndexed { index, sym ->
+        val r = dp(8f).toFloat()
+        root.addView(
+            TextView(context).apply {
+                text = sym
+                textSize = 24f
+                gravity = Gravity.CENTER
+                setTextColor(textColor)
+                background = GradientDrawable().apply {
+                    setColor(bg)
+                    cornerRadii = when (index) {
+                        0 -> floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+                        symbols.lastIndex -> floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
+                        else -> floatArrayOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)
+                    }
+                }
+                layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
+                setOnClickListener { onCommit(sym) }
+            },
+        )
+    }
+    return root
+}

@@ -122,8 +122,70 @@ class InputView(
             scaleType = ImageView.ScaleType.FIT_CENTER
             setPadding(dp(6), dp(6), dp(6), dp(6))
             contentDescription = "常用语"
-            setOnClickListener { windowManager.attachWindow(ClipboardWindow(di)) }
+            setOnClickListener { windowManager.attachWindow(ClipboardWindow(di, 1)) }
         }
+
+    // 底栏中间滑动光标区：左右滑动移动光标（照她原输入法底栏中间手势）。
+    // 淡淡的左右小箭头提示，不抢眼；每滑约 14dp 移一格。
+    private val cursorSlideView =
+        object : View(service) {
+            private var lastX = 0f
+            private var acc = 0f
+            private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                style = android.graphics.Paint.Style.STROKE
+                strokeCap = android.graphics.Paint.Cap.ROUND
+                strokeJoin = android.graphics.Paint.Join.ROUND
+            }
+
+            override fun onDraw(canvas: android.graphics.Canvas) {
+                super.onDraw(canvas)
+                val tint = runCatching { scope.color("toolbar_icon_color") }
+                    .getOrDefault(scope.colors.candidateTextColor)
+                paint.color = tint
+                paint.alpha = 110
+                paint.strokeWidth = dp(2).toFloat()
+                val cx = width / 2f
+                val cy = height / 2f
+                val a = dp(5).toFloat()
+                // 左箭头 ‹ 与右箭头 ›，中间一排小点
+                canvas.drawLine(cx - dp(26), cy - a, cx - dp(32), cy, paint)
+                canvas.drawLine(cx - dp(32), cy, cx - dp(26), cy + a, paint)
+                canvas.drawLine(cx + dp(26), cy - a, cx + dp(32), cy, paint)
+                canvas.drawLine(cx + dp(32), cy, cx + dp(26), cy + a, paint)
+                paint.style = android.graphics.Paint.Style.FILL
+                for (i in -2..2) {
+                    canvas.drawCircle(cx + i * dp(9), cy, dp(2).toFloat(), paint)
+                }
+                paint.style = android.graphics.Paint.Style.STROKE
+            }
+
+            override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+                when (event.actionMasked) {
+                    android.view.MotionEvent.ACTION_DOWN -> {
+                        lastX = event.x; acc = 0f
+                        parent?.requestDisallowInterceptTouchEvent(true)
+                        return true
+                    }
+                    android.view.MotionEvent.ACTION_MOVE -> {
+                        acc += event.x - lastX
+                        lastX = event.x
+                        val step = dp(14).toFloat()
+                        while (acc >= step) {
+                            acc -= step
+                            service.sendDownUpKeyEvent(android.view.KeyEvent.KEYCODE_DPAD_RIGHT)
+                        }
+                        while (acc <= -step) {
+                            acc += step
+                            service.sendDownUpKeyEvent(android.view.KeyEvent.KEYCODE_DPAD_LEFT)
+                        }
+                        return true
+                    }
+                    android.view.MotionEvent.ACTION_UP,
+                    android.view.MotionEvent.ACTION_CANCEL -> return true
+                }
+                return super.onTouchEvent(event)
+            }
+        }.apply { contentDescription = "滑动移动光标" }
 
     private val bottomPaddingSpace =
         view(::FrameLayout) {
@@ -133,6 +195,16 @@ class InputView(
                 FrameLayout.LayoutParams(dp(56), dp(42)).apply {
                     gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL
                     marginStart = 0
+                },
+            )
+            addView(
+                cursorSlideView,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, dp(42),
+                ).apply {
+                    gravity = android.view.Gravity.CENTER
+                    marginStart = dp(56)
+                    marginEnd = dp(56)
                 },
             )
             addView(
