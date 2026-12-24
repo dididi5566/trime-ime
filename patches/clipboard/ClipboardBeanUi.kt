@@ -41,7 +41,9 @@ class ClipboardBeanUi(
             maxLines = 4
             textSize = 16f
             typeface = theme.fonts.key
-            setPaddingDp(18, 12, 18, 12)
+            setPaddingDp(16, 8, 16, 8)
+            includeFontPadding = false
+            gravity = android.view.Gravity.CENTER_VERTICAL
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(scope.colors.keyTextColor)
         }
@@ -75,9 +77,9 @@ class ClipboardBeanUi(
     override val root =
         GestureFrame(ctx).apply {
             isClickable = true
-            minimumHeight = dp(56)
+            minimumHeight = dp(42)
             background = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = dp(16).toFloat()
+                cornerRadius = dp(14).toFloat()
                 setColor(scope.colors.keyBackColor)
             }
             add(layout, lParams(matchParent, matchParent))
@@ -97,7 +99,7 @@ class ClipboardBeanUi(
         textView.setTextColor(scope.colors.keyTextColor)
         pin.drawable?.setTint(scope.colors.keySymbolColor)
         root.background = android.graphics.drawable.GradientDrawable().apply {
-            cornerRadius = ctx.dp(16).toFloat()
+            cornerRadius = ctx.dp(14).toFloat()
             setColor(scope.colors.keyBackColor)
         }
     }

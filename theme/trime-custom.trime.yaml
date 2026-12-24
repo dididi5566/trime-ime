@@ -463,8 +463,9 @@ styl:
     key_text_size: 24
 
   # 小米式符号面板（左分类栏+右4列白底网格，照用户截图）
-  sym_mi_cell: #右网格格子：白底、圆角外框、细分隔线靠1dp间隙透出键盘底色
-    width: 20.9
+  sym_mi_cell: #右网格格子：白底圆角键，4dp间隙+右边距，不再直角贴边成一整块
+    width: 20.35
+    round_corner: 9
     key_back_color: key_back_color
     hilited_key_back_color: hilited_main_back_color
   sym_mi_cat: #左栏分类（未选）
@@ -780,9 +781,9 @@ preset_keyboards:
     __include: conf/sym
     width: 20.9
     height: 48
-    horizontal_gap: 1 #1dp间隙透出底色作网格细分隔线（0会回退style的4）
-    vertical_gap: 1
-    round_corner: 0
+    horizontal_gap: 4 #1dp间隙透出底色作网格细分隔线（0会回退style的4）
+    vertical_gap: 4
+    round_corner: 9
     keys:
       - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: '?', __include: styl/sym_mi_cell }
@@ -815,9 +816,9 @@ preset_keyboards:
     __include: conf/sym
     width: 20.9
     height: 48
-    horizontal_gap: 1 #1dp间隙透出底色作网格细分隔线（0会回退style的4）
-    vertical_gap: 1
-    round_corner: 0
+    horizontal_gap: 4 #1dp间隙透出底色作网格细分隔线（0会回退style的4）
+    vertical_gap: 4
+    round_corner: 9
     keys:
       - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: '，', __include: styl/sym_mi_cell }
@@ -850,9 +851,9 @@ preset_keyboards:
     __include: conf/sym
     width: 20.9
     height: 48
-    horizontal_gap: 1 #1dp间隙透出底色作网格细分隔线（0会回退style的4）
-    vertical_gap: 1
-    round_corner: 0
+    horizontal_gap: 4 #1dp间隙透出底色作网格细分隔线（0会回退style的4）
+    vertical_gap: 4
+    round_corner: 9
     keys:
       - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: ',', __include: styl/sym_mi_cell }
@@ -885,9 +886,9 @@ preset_keyboards:
     __include: conf/sym
     width: 20.9
     height: 48
-    horizontal_gap: 1 #1dp间隙透出底色作网格细分隔线（0会回退style的4）
-    vertical_gap: 1
-    round_corner: 0
+    horizontal_gap: 4 #1dp间隙透出底色作网格细分隔线（0会回退style的4）
+    vertical_gap: 4
+    round_corner: 9
     keys:
       - { click: '', width: 16.2 } #左空列：分类/锁/返回由代码侧栏绘制
       - { click: '.com', key_text_size: 16, __include: styl/sym_mi_cell }
@@ -920,9 +921,9 @@ preset_keyboards:
     __include: conf/sym
     width: 20.9
     height: 48
-    horizontal_gap: 1
-    vertical_gap: 1
-    round_corner: 0
+    horizontal_gap: 4
+    vertical_gap: 4
+    round_corner: 9
     keys:
       - { click: '', width: 16.2 }
       - { click: '★', __include: styl/sym_mi_cell }
@@ -955,9 +956,9 @@ preset_keyboards:
     __include: conf/sym
     width: 20.9
     height: 48
-    horizontal_gap: 1
-    vertical_gap: 1
-    round_corner: 0
+    horizontal_gap: 4
+    vertical_gap: 4
+    round_corner: 9
     keys:
       - { click: '', width: 16.2 }
       - { click: '〔', __include: styl/sym_mi_cell }
@@ -990,9 +991,9 @@ preset_keyboards:
     __include: conf/sym
     width: 20.9
     height: 48
-    horizontal_gap: 1
-    vertical_gap: 1
-    round_corner: 0
+    horizontal_gap: 4
+    vertical_gap: 4
+    round_corner: 9
     keys:
       - { click: '', width: 16.2 }
       - { click: '+', __include: styl/sym_mi_cell }
@@ -1025,9 +1026,9 @@ preset_keyboards:
     __include: conf/sym
     width: 20.9
     height: 48
-    horizontal_gap: 1
-    vertical_gap: 1
-    round_corner: 0
+    horizontal_gap: 4
+    vertical_gap: 4
+    round_corner: 9
     keys:
       - { click: '', width: 16.2 }
       - { click: '.gov', __include: styl/sym_mi_cell }

@@ -360,6 +360,14 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         }
     }
 
+    /** 异步读一个 Rime 选项的真值（面板开关状态用，不自己记假状态）。 */
+    fun getRimeOption(name: String, onDone: (Boolean) -> Unit) {
+        rime.launchOnReady { api ->
+            val v = api.getRuntimeOption(name)
+            lifecycleScope.launch { onDone(v) }
+        }
+    }
+
     fun setRimeOption(name: String, value: Boolean) {
         rime.launchOnReady { api -> api.setRuntimeOption(name, value) }
     }

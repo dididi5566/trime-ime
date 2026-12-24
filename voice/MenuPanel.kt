@@ -512,7 +512,7 @@ object MenuPanel {
                 else -> false
             }
             cell.addView(TextView(service).apply {
-                text = when { placeholder -> "$label·暂无"; active -> "$label·开"; else -> label }
+                text = if (active) "$label·开" else label
                 textSize = if (placeholder) 11f else 12f; gravity = Gravity.CENTER
                 setTextColor(if (active) 0xFF2E7CF6.toInt() else colors.sub)
                 setPadding(0, dp(4f), 0, 0)
@@ -674,7 +674,7 @@ object KeyboardSelectPanel {
         }
         val header = LinearLayout(service).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(20f), dp(14f), dp(20f), dp(6f))
+            setPadding(dp(20f), dp(10f), dp(20f), dp(2f))
         }
         header.addView(TextView(service).apply {
             text = "键盘选择"; textSize = 20f; setTextColor(colors.text)
@@ -700,7 +700,7 @@ object KeyboardSelectPanel {
             val placeholder = label in setOf("半屏手写", "全屏手写", "笔画输入", "双键拼音")
             val cell = LinearLayout(service).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-                setPadding(dp(6f), dp(10f), dp(6f), dp(10f))
+                setPadding(dp(6f), dp(4f), dp(6f), dp(4f))
                 layoutParams = GridLayout.LayoutParams().apply {
                     width = 0; columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
                 }
@@ -717,18 +717,84 @@ object KeyboardSelectPanel {
                         if (selected) 0xFF2E7CF6.toInt() else colors.icon,
                     )
                 }
-                setPadding(dp(8f), dp(7f), dp(8f), dp(7f))
+                setPadding(dp(8f), dp(5f), dp(8f), dp(5f))
             })
             cell.addView(TextView(service).apply {
-                text = if (placeholder) "$label·暂无" else label
+                text = label
                 textSize = 13f; gravity = Gravity.CENTER
                 setTextColor(colors.sub)
-                setPadding(0, dp(8f), 0, 0)
+                setPadding(0, dp(5f), 0, 0)
             })
             grid.addView(cell)
         }
-        // 小屏/横屏下 8 项可能放不下，套滚动，别把下面一排裁掉点不到。
-        root.addView(ScrollView(service).apply { addView(grid) })
+        // 下半屏：输入选项（真开关，状态读 Rime 真值），不再空着。
+        val body = LinearLayout(service).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(grid)
+        body.addView(TextView(service).apply {
+            text = "输入选项"; textSize = 15f; setTextColor(colors.text)
+            setPadding(dp(20f), dp(8f), dp(20f), dp(2f))
+        })
+        fun optionRow(label: String, desc: String, option: String, invert: Boolean) {
+            val row = LinearLayout(service).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(14f).toFloat(); setColor(colors.card)
+                }
+                setPadding(dp(16f), dp(6f), dp(16f), dp(6f))
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                    marginStart = dp(16f); marginEnd = dp(16f); topMargin = dp(6f)
+                }
+            }
+            val col = LinearLayout(service).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            }
+            col.addView(TextView(service).apply {
+                text = label; textSize = 16f; setTextColor(colors.text)
+            })
+            col.addView(TextView(service).apply {
+                text = desc; textSize = 12f; setTextColor(colors.sub)
+                setPadding(0, dp(2f), 0, 0)
+            })
+            row.addView(col)
+            val pill = TextView(service).apply {
+                text = "…"; textSize = 13f; gravity = Gravity.CENTER
+                setPadding(dp(14f), dp(5f), dp(14f), dp(5f))
+            }
+            fun paintPill(on: Boolean) {
+                pill.text = if (on) "已开" else "已关"
+                pill.setTextColor(if (on) 0xFFFFFFFF.toInt() else colors.sub)
+                pill.background = GradientDrawable().apply {
+                    cornerRadius = dp(14f).toFloat()
+                    setColor(if (on) 0xFF2E7CF6.toInt() else colors.chip)
+                }
+            }
+            row.addView(pill)
+            service.getRimeOption(option) { v -> paintPill(if (invert) !v else v) }
+            row.setOnClickListener {
+                service.toggleRimeOption(option) { v ->
+                    val on = if (invert) !v else v
+                    paintPill(on)
+                    toast(service, label + if (on) "已开" else "已关")
+                }
+            }
+            body.addView(row)
+        }
+        // simplification 语义反：开=简体，所以繁体行取反。
+        optionRow("繁体输入", "候选字按繁体出", "simplification", invert = true)
+        optionRow("生僻字", "大字集，𲰼这类字也能打", "extended_charset", invert = false)
+        optionRow("英文模式", "直接打英文，不出中文候选", "ascii_mode", invert = false)
+        body.addView(TextView(service).apply {
+            text = "手写和笔画还没做，上面灰色的点了会提示暂无。"
+            textSize = 12f; setTextColor(colors.sub)
+            setPadding(dp(20f), dp(12f), dp(20f), dp(16f))
+        })
+        // 小屏/横屏下放不下就滚动，别把下面裁掉点不到。
+        root.addView(ScrollView(service).apply {
+            isVerticalScrollBarEnabled = false
+            layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
+            addView(body)
+        })
         if (service.attachOverlay(root, topOnly = false)) overlay = root
     }
 
@@ -1016,7 +1082,7 @@ object MyPage {
             background = GradientDrawable().apply {
                 cornerRadius = dp(16f).toFloat(); setColor(colors.card)
             }
-            setPadding(dp(18f), dp(12f), dp(18f), dp(12f))
+            setPadding(dp(18f), dp(9f), dp(18f), dp(9f))
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
                 marginStart = dp(16f); marginEnd = dp(16f); topMargin = dp(10f)
             }

@@ -150,7 +150,7 @@ class KeyboardScreenshotTest {
         override suspend fun clearComposition() {}
         override suspend fun getRawInput() = ""
         override suspend fun setRuntimeOption(option: String, value: Boolean) {}
-        override suspend fun getRuntimeOption(option: String) = false
+        override suspend fun getRuntimeOption(option: String) = option == "simplification" // 简体开=繁体关，照真机默认
         override suspend fun setNullInputType(value: Boolean) {}
         override suspend fun getCandidates(startIndex: Int, limit: Int): Array<CandidateProto> {
             val all = (1..60).map { CandidateProto("候选$it", "", "$it") }
@@ -312,7 +312,7 @@ class KeyboardScreenshotTest {
         val dark = scope.theme.presetColorSchemes["mi_dark"]!!
         // ColorScheme 是 Map 的 typealias，internal 方法名带模块后缀，按前缀找
         scope.javaClass.declaredMethods
-            .first { it.name.startsWith("updateScheme") && it.parameterCount == 1 }
+            .first { it.name.startsWith("updateScheme") && it.parameterCount == 1 && it.parameterTypes[0].isAssignableFrom(dark.javaClass) }
             .apply { isAccessible = true }.invoke(scope, dark)
         // 真机切方案走 ColorManager 会 bump generation，Key 的颜色缓存靠它失效；
         // 测试里手动 bump，否则键面还停在浅色缓存。
@@ -345,8 +345,10 @@ class KeyboardScreenshotTest {
                 ),
             ),
         )
-        shot("02-candidate")
+        shot("02-candidate", H + (28 * DENSITY).toInt())
 
+        inputView.handleMessageForTest(RimeMessage.CompositionMessage(CompositionProto()))
+        inputView.handleMessageForTest(RimeMessage.BulkCandidatesMessage(Candidates.Bulk(total=0, highlighted=0, candidates=arrayOf())))
         inputView.switchKeyboard("number")
         shot("03-number")
 
@@ -430,8 +432,8 @@ class KeyboardScreenshotTest {
             candidates=(1..8).map { CandidateProto("候选$it","","$it") }.toTypedArray())))
         layoutHost(); waitAsync(); layoutHost()
         shot("30-candidate-many")
-        val unroll = host.walk().filterIsInstance<ToolButton>().firstOrNull { it.isShown && it.visibility == View.VISIBLE }
-        if (unroll != null) { runCatching { unroll.performClick(); waitAsync(); shot("31-candidates-unrolled") }.onFailure { println("UNROLL FAILED: $it") } }
+        val unroll = host.walk().firstOrNull { it.contentDescription == "展开候选" && it.visibility == View.VISIBLE }
+        if (unroll != null) { runCatching { unroll.performClick(); waitAsync(); shot("31-candidates-unrolled") }.onFailure { println("UNROLL FAILED: $it"); it.printStackTrace() } }
         inputView.switchKeyboard("default")
         inputView.handleMessageForTest(RimeMessage.CompositionMessage(CompositionProto()))
         inputView.handleMessageForTest(RimeMessage.BulkCandidatesMessage(Candidates.Bulk(total=0, highlighted=0, candidates=arrayOf())))
@@ -478,24 +480,6 @@ class KeyboardScreenshotTest {
         }
         inputView.showClipboard(0); waitAsync(); shot("37-clipboard-tabs")
         inputView.switchKeyboard("default")
-        // 设置页
-        runCatching {
-            SetupActivity::class.java.getDeclaredField("shown").apply{isAccessible=true}.setBoolean(null,true)
-            @Suppress("UNCHECKED_CAST")
-            val sessions2 = RimeDaemon::class.java.getDeclaredField("sessions").apply{isAccessible=true}
-                .get(RimeDaemon) as MutableMap<String, RimeSession>
-            sessions2[MainViewModel::class.java.name] = FakeSession(FakeApi())
-            Shadows.shadowOf(app).grantPermissions("android.permission.POST_NOTIFICATIONS")
-            val act = Robolectric.buildActivity(MainActivity::class.java).setup().get()
-            applyPhoneMetrics(act); idle()
-            val decor = act.window.decorView
-            decor.measure(View.MeasureSpec.makeMeasureSpec(W, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(2048, View.MeasureSpec.EXACTLY))
-            decor.layout(0,0,W,2048); idle()
-            decor.captureRoboImage(File(OUT, "35-settings.png"))
-            println("SHOT 35-settings")
-        }.onFailure { println("SETTINGS SHOT FAILED: $it") }
-
         // 深色模式：主键盘/菜单/翻译/常用语/符号面板都要是深色
         switchToDark()
         inputView.switchKeyboard("default")
@@ -524,5 +508,29 @@ class KeyboardScreenshotTest {
         VoiceInput.showOverlay(service)
         shot("26-dark-voice")
         VoiceInput.dismissForFinish()
+        layoutHost()
+        val darkPopupKeys = host.walk().filterIsInstance<KeyView>().filter { it.hasPopup }
+        if (darkPopupKeys.isNotEmpty()) { darkPopupKeys[0].performLongClick(); idle(); shot("38-dark-popup")
+            inputView.di.direct.instance<PopupDelegate>().dismissAll() }
+        MyPage.show(service); waitAsync(); shot("39-dark-my-page")
+        MyPage.dismiss()
+        // 设置页
+        runCatching {
+            SetupActivity::class.java.getDeclaredField("shown").apply{isAccessible=true}.setBoolean(null,true)
+            @Suppress("UNCHECKED_CAST")
+            val sessions2 = RimeDaemon::class.java.getDeclaredField("sessions").apply{isAccessible=true}
+                .get(RimeDaemon) as MutableMap<String, RimeSession>
+            sessions2[MainViewModel::class.java.name] = FakeSession(FakeApi())
+            Shadows.shadowOf(app).grantPermissions("android.permission.POST_NOTIFICATIONS")
+            val act = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+            applyPhoneMetrics(act); idle()
+            val decor = act.window.decorView
+            decor.measure(View.MeasureSpec.makeMeasureSpec(W, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(2048, View.MeasureSpec.EXACTLY))
+            decor.layout(0,0,W,2048); idle()
+            decor.captureRoboImage(File(OUT, "35-settings.png"))
+            println("SHOT 35-settings")
+        }.onFailure { println("SETTINGS SHOT FAILED: $it"); it.printStackTrace() }
+
     }
 }

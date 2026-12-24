@@ -36,7 +36,7 @@ class ClipboardTitleUi(override val ctx: Context, private val scope: ThemeScope)
         text = label
         textSize = 15f
         gravity = Gravity.CENTER
-        setPadding(ctx.dp(20), ctx.dp(8), ctx.dp(20), ctx.dp(8))
+        setPadding(ctx.dp(18), ctx.dp(7), ctx.dp(18), ctx.dp(7))
         setOnClickListener { onTabSelected?.invoke(index) }
     }
 
@@ -63,6 +63,8 @@ class ClipboardTitleUi(override val ctx: Context, private val scope: ThemeScope)
         setBackgroundColor(scope.colors.backColor)
         setPadding(ctx.dp(16), ctx.dp(4), ctx.dp(16), ctx.dp(4))
         addView(backButton)
+        // 胶囊按内容宽居中：单标签时不再拉满整行只剩中间一小块白。
+        addView(View(ctx).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
         addView(
             LinearLayout(ctx).apply {
                 gravity = Gravity.CENTER
@@ -71,14 +73,11 @@ class ClipboardTitleUi(override val ctx: Context, private val scope: ThemeScope)
                     setColor(scope.colors.offKeyBackColor)
                 }
                 setPadding(ctx.dp(6), ctx.dp(5), ctx.dp(6), ctx.dp(5))
-                layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
-                    marginStart = ctx.dp(16)
-                    marginEnd = ctx.dp(16)
-                }
                 addView(clipboardTab)
                 addView(phrasesTab)
             },
         )
+        addView(View(ctx).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
         addView(addButton)
     }
 }
