@@ -26,11 +26,11 @@ android {
         applicationId = "com.osfans.trime"
         minSdk = 21
         targetSdk = 37
-        versionCode = 20270123
+        versionCode = 20270124
         versionName = "3.3.13"
 
         multiDexEnabled = true
-        buildConfigField("int", "RELEASE_NUMBER", "32")
+        buildConfigField("int", "RELEASE_NUMBER", "33")
         buildConfigField("String", "BUILDER", "\"${project.builder}\"")
         buildConfigField("long", "BUILD_TIMESTAMP", project.buildTimestamp)
         buildConfigField("String", "BUILD_COMMIT_HASH", "\"${project.buildCommitHash}\"")

@@ -56,6 +56,7 @@ object UpdateManager {
     private const val REPO = "dididi5566/trime-ime"
     private const val RELEASES_API = "https://api.github.com/repos/$REPO/releases/latest"
     private const val RAW_BASE = "https://raw.githubusercontent.com/$REPO/main"
+    private const val BUNDLED_CONFIG_VERSION = 17
     private const val CONFIG_MANIFEST = "$RAW_BASE/update/config.json"
     private const val VERSION_JSON = "$RAW_BASE/update/version.json"
 
@@ -744,6 +745,9 @@ object UpdateManager {
         // 旧版整包跳过热更新，等应用内更新装上新版再拉，避免界面缺件。
         val minRelease = manifest.optInt("min_release", 0)
         if (currentRelease < minRelease) return@withLock false
+        // 清单比包内自带配置旧时整包跳过：Release 先发、config 后推时
+        // 旧清单会把旧主题写回用户目录盖住新版（v32 实测）。
+        if (manifest.optInt("version", 0) < BUNDLED_CONFIG_VERSION) return@withLock false
         val files = manifest.optJSONArray("files") ?: return@withLock false
         val baseDir = DataManager.userDataDir.canonicalFile
         var changed = false
