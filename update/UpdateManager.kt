@@ -56,7 +56,7 @@ object UpdateManager {
     private const val REPO = "dididi5566/trime-ime"
     private const val RELEASES_API = "https://api.github.com/repos/$REPO/releases/latest"
     private const val RAW_BASE = "https://raw.githubusercontent.com/$REPO/main"
-    private const val BUNDLED_CONFIG_VERSION = 17
+    private const val BUNDLED_CONFIG_VERSION = 18
     private const val CONFIG_MANIFEST = "$RAW_BASE/update/config.json"
     private const val VERSION_JSON = "$RAW_BASE/update/version.json"
 

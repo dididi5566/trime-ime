@@ -148,10 +148,7 @@ fun createSymbolSideBar(
     return root
 }
 
-/**
- * 数字键盘左列：./+- 四个符号在一整条灰键里（照她截图，左列无横分隔），
- * 占上 3 行高；底行「符」是主题键。主题预留左空列，这里盖上。
- */
+/** 数字键盘左列可滑动符号条（小米版）：% / - + * : # …最下自定义。 */
 fun createNumberSideBar(
     context: Context,
     onCommit: (String) -> Unit,
@@ -161,31 +158,44 @@ fun createNumberSideBar(
     val scope = runCatching { ColorManager.currentScope() }.getOrNull()
     val bg = scope?.colors?.offKeyBackColor ?: 0xFFDDE2E8.toInt()
     val textColor = scope?.colors?.keyTextColor ?: 0xFF161616.toInt()
-    val root = LinearLayout(context).apply {
+    val prefs = context.getSharedPreferences("number_side", Context.MODE_PRIVATE)
+    val defaultSyms = listOf("%", "/", "-", "+", "*", ":", "#")
+    val custom = prefs.getString("custom", null)?.split(" ")?.filter { it.isNotEmpty() }
+    val symbols = custom ?: defaultSyms
+    val itemH = dp(44f)
+    val inner = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    symbols.forEach { sym ->
+        inner.addView(TextView(context).apply {
+            text = sym; textSize = 24f; gravity = Gravity.CENTER; setTextColor(textColor)
+            layoutParams = LinearLayout.LayoutParams(-1, itemH)
+            setOnClickListener { onCommit(sym) }
+        })
+    }
+    inner.addView(TextView(context).apply {
+        text = "⚙\n自定义"; textSize = 13f; gravity = Gravity.CENTER; setTextColor(textColor)
+        layoutParams = LinearLayout.LayoutParams(-1, itemH + dp(14f))
+        setOnClickListener {
+            val pool = listOf("%","/","-","+","*",":","#",".","@","_","(",")","=","¥","$","&")
+            val checked = pool.map { it in symbols }.toBooleanArray()
+            android.app.AlertDialog.Builder(context)
+                .setTitle("自定义常用标点")
+                .setMultiChoiceItems(pool.toTypedArray(), checked) { _, i, on -> checked[i] = on }
+                .setPositiveButton("确定") { _, _ ->
+                    val sel = pool.filterIndexed { i, _ -> checked[i] }
+                    if (sel.isNotEmpty()) prefs.edit().putString("custom", sel.joinToString(" ")).apply()
+                }
+                .setNegativeButton("取消", null)
+                .show()
+        }
+    })
+    val scroll = android.widget.ScrollView(context).apply {
+        isVerticalScrollBarEnabled = false
+        background = GradientDrawable().apply { cornerRadius = dp(8f).toFloat(); setColor(bg) }
+        addView(inner)
+    }
+    return LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(3f), dp(3.5f), dp(3f), dp(3.5f))
+        addView(scroll, LinearLayout.LayoutParams(-1, -1))
     }
-    val symbols = listOf(".", "/", "+", "-")
-    symbols.forEachIndexed { index, sym ->
-        val r = dp(8f).toFloat()
-        root.addView(
-            TextView(context).apply {
-                text = sym
-                textSize = 24f
-                gravity = Gravity.CENTER
-                setTextColor(textColor)
-                background = GradientDrawable().apply {
-                    setColor(bg)
-                    cornerRadii = when (index) {
-                        0 -> floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
-                        symbols.lastIndex -> floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
-                        else -> floatArrayOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)
-                    }
-                }
-                layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
-                setOnClickListener { onCommit(sym) }
-            },
-        )
-    }
-    return root
 }

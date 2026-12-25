@@ -1416,3 +1416,87 @@ object MyPage {
             .onFailure { toast(service, "打不开选择框") }
     }
 }
+
+/** 点 @ 后邮箱后缀候选条：qq.com/163.com/gmail.com/.com 等，点选上屏。 */
+object EmailSuffixBar {
+    private var overlay: View? = null
+    fun dismiss() {
+        (overlay?.parent as? ViewGroup)?.removeView(overlay)
+        overlay = null
+    }
+    fun show(service: TrimeInputMethodService) {
+        dismiss()
+        fun dp(v: Float) = dpOf(service, v)
+        val colors = PanelColors.current()
+        val suffixes = listOf("qq.com", "163.com", "gmail.com", ".com", "126.com", "outlook.com", "hotmail.com", "icloud.com", ".cn", ".net")
+        val row = LinearLayout(service).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(colors.bg)
+            setPadding(dp(8f), dp(6f), dp(8f), dp(6f))
+        }
+        suffixes.forEach { suf ->
+            row.addView(TextView(service).apply {
+                text = suf; textSize = 16f; setTextColor(colors.text)
+                gravity = Gravity.CENTER
+                setPadding(dp(14f), dp(8f), dp(14f), dp(8f))
+                setOnClickListener {
+                    dismiss()
+                    service.commitText(suf)
+                }
+            })
+        }
+        val scroll = android.widget.HorizontalScrollView(service).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(row)
+        }
+        if (service.attachOverlay(scroll, topOnly = true, heightDp = 48)) overlay = scroll
+    }
+}
+
+/** 候选区显示剪贴板内容（搜狗式）：刚复制后键盘上方显示内容，点选快速上屏，可关闭。 */
+object ClipboardCandidateBar {
+    private var overlay: View? = null
+    private var lastShownHash: Int = 0
+    private val doneHashes = mutableSetOf<Int>()
+    fun markDone() { if (lastShownHash != 0) doneHashes.add(lastShownHash); dismiss() }
+    fun dismiss() {
+        (overlay?.parent as? ViewGroup)?.removeView(overlay)
+        overlay = null
+    }
+    fun checkAndShow(service: TrimeInputMethodService) {
+        val cm = service.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager ?: return
+        val clip = runCatching { cm.primaryClip }.getOrNull() ?: return
+        if (clip.itemCount == 0) return
+        val text = clip.getItemAt(0).coerceToText(service)?.toString()?.trim().orEmpty()
+        if (text.isEmpty() || text.length > 500) return
+        if (text.hashCode() in doneHashes) return
+        if (text.hashCode() == lastShownHash && overlay != null) return
+        lastShownHash = text.hashCode()
+        dismiss()
+        fun dp(v: Float) = dpOf(service, v)
+        val colors = PanelColors.current()
+        val row = LinearLayout(service).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(colors.bg)
+            setPadding(dp(14f), dp(6f), dp(8f), dp(6f))
+        }
+        row.addView(TextView(service).apply {
+            this.text = text.replace("\n", " ")
+            textSize = 16f; setTextColor(colors.text); maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            setOnClickListener {
+                markDone()
+                service.commitText(text, countStats = false)
+            }
+        })
+        row.addView(TextView(service).apply {
+            this.text = "✕"; textSize = 16f; setTextColor(colors.hint)
+            setPadding(dp(12f), dp(6f), dp(12f), dp(6f))
+            setOnClickListener { markDone() }
+        })
+        if (service.attachOverlay(row, topOnly = true, heightDp = 48)) overlay = row
+    }
+}

@@ -156,15 +156,21 @@ class KeyAction(
                 return adjustCase(shiftLabel, keyboard)
             }
         }
-        // 仅在为空格键且 label 为空时才去查询 schema 名称，先检查键码以减少无谓计算
-        val displayLabel = takeIf { code == KeyEvent.KEYCODE_SPACE && label.isEmpty() }?.let { getSpaceKeySchemaName() } ?: label
+        // 英文态逗号句号变英文标点（键面写死中文标点时）
+        val asciiPunctLabel = if (rime.run { statusCached }.isAsciiMode || keyboard.asciiMode) {
+            when (label) { "，" -> ","; "。" -> "."; else -> label }
+        } else label
+        val displayLabel = takeIf { code == KeyEvent.KEYCODE_SPACE && label.isEmpty() }?.let { getSpaceKeySchemaName() } ?: asciiPunctLabel
         return adjustCase(displayLabel, keyboard)
     }
 
     fun getText(keyboard: Keyboard): String {
         ensureLabels()
         return if (text.isNotEmpty()) {
-            adjustCase(text, keyboard)
+            val t2 = if (rime.run { statusCached }.isAsciiMode || keyboard.asciiMode) {
+                when (text) { "，" -> ","; "。" -> "."; else -> text }
+            } else text
+            adjustCase(t2, keyboard)
         } else if (keyboard.isShifted && code in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z && modifier == 0) {
             if (rime.run { statusCached.isAsciiMode }) "" else adjustCase(label, keyboard)
         } else {

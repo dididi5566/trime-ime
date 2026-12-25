@@ -490,12 +490,12 @@ class KeyView(
                 p.quadTo(2.4f, 12f, 3.2f, 10.8f); p.lineTo(5.8f, 7.2f)
                 p.quadTo(7f, 6f, 8.5f, 6f); p.close()
                 canvas.drawPath(p, vectorPaint)
-                canvas.drawLine(11.5f, 9.8f, 16.5f, 14.2f, vectorPaint)
-                canvas.drawLine(16.5f, 9.8f, 11.5f, 14.2f, vectorPaint)
+                canvas.drawLine(10f, 9.8f, 15f, 14.2f, vectorPaint)
+                canvas.drawLine(15f, 9.8f, 10f, 14.2f, vectorPaint)
             }
             "enter" -> {
                 val p = Path()
-                p.moveTo(21.5f, 7.6f); p.quadTo(21.5f, 15f, 17.8f, 15f); p.lineTo(4f, 15f) // 右端上弯
+                p.moveTo(20f, 7f); p.lineTo(20f, 13f); p.quadTo(20f, 15f, 18f, 15f); p.lineTo(4f, 15f)
                 canvas.drawPath(p, vectorPaint)
                 val head = Path()
                 head.moveTo(8.5f, 10.8f); head.lineTo(3.8f, 15f); head.lineTo(8.5f, 19.2f)

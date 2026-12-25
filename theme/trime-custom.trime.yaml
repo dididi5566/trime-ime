@@ -4110,16 +4110,16 @@ preset_keyboards:
       - { click: 4, width: 22.35, key_text_size: 25 }
       - { click: 5, width: 22.35, key_text_size: 25 }
       - { click: 6, width: 22.35, key_text_size: 25 }
-      - { click: '*', width: 16.4, key_back_color: off_key_back_color, key_text_size: 22, key_text_offset_y: 3, __include: styl/off_key } #*与#同档字号并垂直居中（字形本身靠上，下移补偿）
+      - { click: '.', label: '.', width: 16.4, key_back_color: off_key_back_color, key_text_size: 24, __include: styl/off_key }
       - { click: '', width: 16.4 }
       - { click: 7, width: 22.35, key_text_size: 25 }
       - { click: 8, width: 22.35, key_text_size: 25 }
       - { click: 9, width: 22.35, key_text_size: 25 }
-      - { click: '#', width: 16.4, key_back_color: off_key_back_color, key_text_size: 20, __include: styl/off_key }
+      - { click: '@', label: '@', width: 16.4, key_back_color: off_key_back_color, key_text_size: 22, __include: styl/off_key }
       - { click: Keyboard_symbols, label: 符, width: 16.4, key_back_color: off_key_back_color, key_text_size: 20, __include: styl/off_key }
       - { click: kb_return_num, label: 返回, width: 22.35, key_back_color: off_key_back_color, key_text_size: 18, __include: styl/off_key }
       - { click: 0, width: 22.35, key_text_size: 25 }
-      - { click: space2, label: 'img@icons/spacebar.png', width: 22.35, key_back_color: off_key_back_color, __include: styl/off_key }
+      - { click: space2, label: 'img@icons/spacebar.png', width: 22.35, key_back_color: off_key_back_color, key_text_size: 18, __include: styl/off_key }
       - { click: Return, width: 16.4, key_back_color: off_key_back_color, __include: styl/off_key }
 
   14number: # 显式展开（原 __patch 列表源码 DSL 不支持，会触发回退）

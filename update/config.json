@@ -1,11 +1,11 @@
 {
-  "version": 17,
-  "min_release": 33,
+  "version": 18,
+  "min_release": 34,
   "files": [
     {
       "source": "theme/trime-custom.trime.yaml",
       "target": "trime.yaml",
-      "sha256": "447f74388cb2950316d68019c1eb2f3d63e767ee01d4d59f2468f90c9c115194"
+      "sha256": "40d1b7455a631ad8fc327a067af9250f2856f638f294348b0e820f90ce6d6473"
     },
     {
       "source": "dict/custom_phrase.txt",
@@ -25,32 +25,32 @@
     {
       "source": "icons/grid.png",
       "target": "backgrounds/icons/grid.png",
-      "sha256": "254a11bcdc9cc0fb936e0a50e60a1cd9f3a1222f19c45181df5fe9271f2c766e"
+      "sha256": "63e0bbc43b02f7777e92d1b53650d8bfe7cc96d9e06b2ba9e39808e5096b22e0"
     },
     {
       "source": "icons/emoji.png",
       "target": "backgrounds/icons/emoji.png",
-      "sha256": "26a16662f8831d106a6425eabe45faa8c13dc00777b53f59b3e156074f1c2b48"
+      "sha256": "ecd59e2b0d37bc594d9bff0e80a2792aeff9e109228e029bb55b05bb22465803"
     },
     {
       "source": "icons/keyboard.png",
       "target": "backgrounds/icons/keyboard.png",
-      "sha256": "e043f96c5dfbab64b99cebbdf6e4bebfde475625eb3f37d721cab33a40943acd"
+      "sha256": "267d9cd4385cdd622635bfc6db1f1ee9f3335ba85a53728897a217252319d57b"
     },
     {
       "source": "icons/translate.png",
       "target": "backgrounds/icons/translate.png",
-      "sha256": "5e12dd2d9447fa289fd5cd6bcfdfab3ba7d2503f11b15ce834a204b04b849beb"
+      "sha256": "85206bd0873d47ae6dc46731ad54515a89673a04495f076fa2cb3f0abe797039"
     },
     {
       "source": "icons/scissors.png",
       "target": "backgrounds/icons/scissors.png",
-      "sha256": "72b2f2ffeb86a008ab40cee503b621786eb9f6576dd2393053d0f63f5c70a311"
+      "sha256": "f8daf308ec75cf7069420f6babca9727356edff6414d9350ea31480efc3c35c9"
     },
     {
       "source": "icons/chevron.png",
       "target": "backgrounds/icons/chevron.png",
-      "sha256": "bcb0383d34937fc17c7bc93b4b969d69e99248eb634978510c6ec43b47db0e67"
+      "sha256": "9915967084eeffa735cde66d99e17c2dd1068334d5d212df08c76e898bd95e32"
     },
     {
       "source": "config/wanxiang.custom.yaml",
@@ -101,6 +101,21 @@
       "source": "icons/ying.png",
       "target": "backgrounds/icons/ying.png",
       "sha256": "081fb720dcc421dd09a90cc56f2fed889a9283f56f060b382ac31d77d22865f5"
+    },
+    {
+      "source": "icons/backspace.png",
+      "target": "backgrounds/icons/backspace.png",
+      "sha256": "9acf2c47168fa1505492604b0b23d343073a614759a298cf6d662c3b4850458b"
+    },
+    {
+      "source": "icons/enter.png",
+      "target": "backgrounds/icons/enter.png",
+      "sha256": "266c09ada23d380971a3c534aadf55c67377a17efc28a5d357f3809971370a46"
+    },
+    {
+      "source": "icons/spacebar.png",
+      "target": "backgrounds/icons/spacebar.png",
+      "sha256": "0358d187f695e0518004b28518734a02c6e0fb55af4518f1e99ecfb67886e1fe"
     }
   ]
 }

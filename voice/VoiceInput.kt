@@ -738,6 +738,32 @@ object VoiceInput {
             "instagram" to "Instagram", "facebook" to "Facebook", "whatsapp" to "WhatsApp",
         )
         for ((k, v) in fixes) text = text.replace(Regex("(?i)" + Regex.escape(k)), v)
+
+        // 语气/标点后处理（成熟做法：模型自带标点 + 规则收敛，不另加模型）
+        text = text.replace(Regex("[。，、？！：；]{2,}")) { m ->
+            val s = m.value
+            when {
+                s.contains("？") -> "？"
+                s.contains("！") -> "！"
+                s.contains("。") -> "。"
+                else -> s.take(1)
+            }
+        }
+        text = text.replace(Regex("^[嗯呃啊]+[，、 ]*"), "")
+        text = text.replace(Regex("(就是|然后|那个|这个)\\1+"), "$1")
+        text = text.replace(Regex("([\u4e00-\u9fff]) +([\u4e00-\u9fff])"), "$1$2")
+        text = text.replace(Regex("([，。？！]) +"), "$1")
+        if (text.isNotEmpty()) {
+            val question = Regex("(吗|么|呢|是不是|有没有|能不能|可不可以|为什么|怎么|什么|谁|哪[里个]|几[个点])$").containsMatchIn(text.trimEnd('。', '，')) ||
+                text.contains("是不是") || text.contains("有没有")
+            when {
+                question && text.endsWith("。") -> text = text.dropLast(1) + "？"
+                question && !text.endsWith("？") && !text.endsWith("！") -> text += "？"
+                text.endsWith("，") || text.endsWith("、") -> text = text.dropLast(1) + "。"
+                !text.endsWith("。") && !text.endsWith("？") && !text.endsWith("！") && text.length >= 6 -> text += "。"
+            }
+        }
         return text
+
     }
 }

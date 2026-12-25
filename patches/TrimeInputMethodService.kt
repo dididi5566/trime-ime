@@ -655,6 +655,17 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
             inputDeviceManager.evaluateOnStartInputView(attribute, this)
         if (useVirtualKeyboard) {
             inputView?.startInput(attribute, restarting)
+            val inputType = attribute.inputType
+            val isPassword = (inputType and android.text.InputType.TYPE_MASK_VARIATION) in listOf(
+                android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD,
+                android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
+                android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            )
+            if (!isPassword) {
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                    com.osfans.trime.util.ClipboardCandidateBar.checkAndShow(this)
+                }, 350)
+            }
         }
         if (useCandidatesView) {
             if (currentInputConnection?.monitorCursorAnchor() != true) {
@@ -693,6 +704,7 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
     }
 
     fun commitText(text: String, countStats: Boolean = true) {
+        if (countStats) com.osfans.trime.util.ClipboardCandidateBar.markDone()
         if (com.osfans.trime.util.TranslateBar.capture(text)) return
         val ic = currentInputConnection ?: return
 
@@ -735,6 +747,8 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         // 剪贴板粘贴 countStats=false，不算打出来的字）
         if (countStats && !skipClose) com.osfans.trime.util.InputStats.record(this, text)
         InputFeedbackManager.textCommitSpeak(text)
+        if (text == "@") com.osfans.trime.util.EmailSuffixBar.show(this)
+        else if (!text.contains(".com") && !text.contains(".cn") && !text.contains(".net")) com.osfans.trime.util.EmailSuffixBar.dismiss()
     }
 
     /**

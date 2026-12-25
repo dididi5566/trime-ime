@@ -1,28 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 底栏右（原图4969）：后层左上露出顶边+左边，前层右下、内两条横线，总57x56px -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp"
-    android:height="24dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24">
-    <path
-        android:fillColor="@android:color/transparent"
-        android:pathData="M3.5,1h11a2.5,2.5 0,0 1,2.5 2.5V7"
-        android:strokeWidth="2.1"
-        android:strokeColor="#ffffff"
-        android:strokeLineCap="round" />
-    <path
-        android:fillColor="@android:color/transparent"
-        android:pathData="M1,3.5v11a2.5,2.5 0,0 0,2.5 2.5H7"
-        android:strokeWidth="2.1"
-        android:strokeColor="#ffffff"
-        android:strokeLineCap="round" />
-    <path
-        android:fillColor="@android:color/transparent"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="@android:color/transparent"
+        android:pathData="M7,1.5h7.5a2.5,2.5 0,0 1,2.5 2.5v3"
+        android:strokeWidth="2" android:strokeColor="#ffffff" android:strokeLineCap="round"/>
+    <path android:fillColor="@android:color/transparent"
+        android:pathData="M1.5,7v7.5a2.5,2.5 0,0 0,2.5 2.5h3"
+        android:strokeWidth="2" android:strokeColor="#ffffff" android:strokeLineCap="round"/>
+    <path android:fillColor="@android:color/transparent"
+        android:pathData="M4,1.5a2.5,2.5 0,0 0,-2.5 2.5v3"
+        android:strokeWidth="2" android:strokeColor="#ffffff" android:strokeLineCap="round"/>
+    <path android:fillColor="@android:color/transparent"
         android:pathData="M9.5,7h11a2.5,2.5 0,0 1,2.5 2.5v11a2.5,2.5 0,0 1,-2.5 2.5h-11A2.5,2.5 0,0 1,7 20.5v-11A2.5,2.5 0,0 1,9.5 7z"
-        android:strokeWidth="2.1"
-        android:strokeColor="#ffffff" />
-    <path
-        android:fillColor="#ffffff"
-        android:pathData="M10.8,12.4h8.4v1.3h-8.4zM10.8,16.2h8.4v1.3h-8.4z" />
+        android:strokeWidth="2" android:strokeColor="#ffffff"/>
+    <path android:fillColor="#ffffff"
+        android:pathData="M10.8,12.2h8.4v1.6h-8.4zM10.8,16h8.4v1.6h-8.4z"/>
 </vector>
