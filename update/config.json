@@ -1,6 +1,6 @@
 {
-  "version": 26,
-  "min_release": 43,
+  "version": 27,
+  "min_release": 44,
   "files": [
     {
       "source": "theme/trime-custom.trime.yaml",

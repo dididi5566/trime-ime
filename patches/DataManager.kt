@@ -76,7 +76,23 @@ object DataManager {
         val releaseMarker = File(dataDir, "last_release.txt")
         val lastRelease = releaseMarker.runCatching { readText().trim().toInt() }.getOrDefault(0)
         if (lastRelease != BuildConfig.RELEASE_NUMBER) {
-            runCatching { File(userDataDir, "trime.yaml").delete() }
+            // 热更新写进用户目录的配置全部清掉，改用包内新版：旧
+            // wanxiang.custom.yaml 会盖住包内版，translator/packs 不生效，
+            // 打 ta 找不到 𲰼（真机实测）。只清我们热更新写的文件，
+            // 不动用户词频库（*.userdb）与自加词。
+            listOf(
+                "trime.yaml", "wanxiang.custom.yaml", "wanxiang_t9.custom.yaml",
+                "default.custom.yaml", "user.dict.yaml", "custom_phrase.txt",
+                "custom_phrase.dict.yaml", "menu_hidden.txt", "key_bindings.yaml",
+                "punctuation.yaml", "symbols.yaml",
+                "lua/wanxiang/charset_filter.lua",
+            ).forEach { runCatching { File(userDataDir, it).delete() } }
+            // 旧编译产物全部清掉（table/prism/reverse/schema），只删几个
+            // table 时旧 prism/reverse 仍会让已删字继续出现、新字查不到。
+            // 只清 build/ 内容，不动 *.userdb 词频库；首次部署会慢一点。
+            runCatching {
+                File(userDataDir, "build").listFiles()?.forEach { it.deleteRecursively() }
+            }
             runCatching { File(userDataDir, "backgrounds/icons").deleteRecursively() }
             runCatching { releaseMarker.writeText(BuildConfig.RELEASE_NUMBER.toString()) }
             Timber.i("Release changed $lastRelease -> ${BuildConfig.RELEASE_NUMBER}, stale hot-update theme cleared")

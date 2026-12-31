@@ -1,1 +1,8 @@
-{"apk": "trime-ime-v43.apk", "notes": "工具栏矢量图标、拼音浮框、字表修复、崩溃修复", "number": 43, "sha256": "567dd16caface5350f36ab7d9f8da9a689adc3c35c115f0f176be2553ff8f64e", "size": 64782507, "tag": "v43"}
+{
+  "apk": "trime-ime-v44.apk",
+  "notes": "修复旧主题残留：工具栏新图标、删字生效、版本号显示v44",
+  "number": 44,
+  "sha256": "3c2193506794af769ca2d6086ac53af1602059cee971a0eea27a3d74ccf2976b",
+  "size": 64782507,
+  "tag": "v44"
+}
