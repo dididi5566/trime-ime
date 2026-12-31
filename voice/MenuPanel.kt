@@ -20,6 +20,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import com.osfans.trime.core.data.DataManager
 import com.osfans.trime.data.prefs.AppPrefs
 import com.osfans.trime.data.theme.ColorManager
 import com.osfans.trime.data.theme.ThemeManager
@@ -27,6 +28,7 @@ import com.osfans.trime.ime.core.TrimeInputMethodService
 import com.osfans.trime.ime.keyboard.KeyboardWindow
 import com.osfans.trime.ui.main.MainActivity
 import com.osfans.trime.ui.main.NavigationRoute
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -39,7 +41,7 @@ private fun menuLabelColor(colors: PanelColors): Int =
     if (colors.bg == 0xFFEEEFF3.toInt() || Color.red(colors.bg) > 200) {
         0xFF8E8E93.toInt()
     } else {
-        colors.sub
+        0xFFB9BCC4.toInt() // 深色菜单标签提亮，与我的页名字层级一致
     }
 
 private fun toast(service: TrimeInputMethodService, msg: String) =
@@ -74,7 +76,10 @@ internal class PanelColors private constructor(
                     .getOrDefault(c.candidateTextColor),
                 chip = c.offKeyBackColor,
                 hint = c.keySymbolColor,
-            ).also { if (!dark) return it.copy(icon = 0xFF55565A.toInt(), sub = 0xFF55565A.toInt()) }
+            ).also {
+                if (!dark) return it.copy(icon = 0xFF55565A.toInt(), sub = 0xFF55565A.toInt())
+                return it.copy(icon = 0xFFC9CDD4.toInt(), sub = 0xFFB9BCC4.toInt())
+            }
         }
 
         private fun isDark(color: Int): Boolean {
@@ -241,7 +246,7 @@ private class MenuIconView(
 
     override fun onDraw(c: Canvas) {
         super.onDraw(c)
-        val s = minOf(width, height) / 24f
+        val s = minOf(width, height) / 21f // 图标放大加宽到原图56-61px高
         c.translate((width - 24 * s) / 2, (height - 24 * s) / 2)
         c.scale(s, s)
         when (kind) {
@@ -253,38 +258,63 @@ private class MenuIconView(
             }
             MenuIcon.VOICE -> mic(c, 12f, 3.5f, 5f, 9.5f)
             MenuIcon.SKIN -> {
-                // 线框上衣+星，与其它图标统一描边，不用实心蓝。
+                // 原图：蓝色宽T恤+黄色闪电，菜单里唯一彩色图标
                 val p = Path()
-                p.moveTo(9f, 4f); p.lineTo(4.5f, 6.5f); p.lineTo(6f, 11f)
-                p.lineTo(8f, 10f); p.lineTo(8f, 20f); p.lineTo(16f, 20f)
-                p.lineTo(16f, 10f); p.lineTo(18f, 11f); p.lineTo(19.5f, 6.5f)
-                p.lineTo(15f, 4f); p.quadTo(12f, 7.5f, 9f, 4f); p.close()
-                c.drawPath(p, paint)
+                p.moveTo(8f, 2.4f); p.quadTo(3f, 3.6f, 1.6f, 7.2f)
+                p.quadTo(1.2f, 10.6f, 4.4f, 11.8f); p.lineTo(6.2f, 10.6f)
+                p.lineTo(6.2f, 21.6f); p.quadTo(12f, 22.4f, 17.8f, 21.6f)
+                p.lineTo(17.8f, 10.6f); p.lineTo(19.6f, 11.8f)
+                p.quadTo(22.8f, 10.6f, 22.4f, 7.2f); p.quadTo(21f, 3.6f, 16f, 2.4f)
+                p.quadTo(12f, 7.2f, 8f, 2.4f); p.close()
+                val blue = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.FILL; color = 0xFF29B6F6.toInt()
+                }
+                c.drawPath(p, blue)
+                // 白星+星下小黄闪电（原图5012）
                 val star = Path()
                 for (i in 0 until 10) {
-                    val r = if (i % 2 == 0) 3.2f else 1.4f
+                    val r = if (i % 2 == 0) 3.9f else 1.65f
                     val a = Math.toRadians(i * 36.0 - 90)
                     val x = 12 + r * kotlin.math.cos(a).toFloat()
-                    val y = 13.8f + r * kotlin.math.sin(a).toFloat()
+                    val y = 11.8f + r * kotlin.math.sin(a).toFloat()
                     if (i == 0) star.moveTo(x, y) else star.lineTo(x, y)
                 }
                 star.close()
-                c.drawPath(star, paint)
+                c.drawPath(star, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.FILL; color = Color.WHITE // 白星（原图）
+                })
+                // 闪电横贯下摆
+                val bolt = Path()
+                bolt.moveTo(6.2f, 18.6f); bolt.lineTo(10f, 17.2f); bolt.lineTo(9.4f, 19f)
+                bolt.lineTo(13.4f, 17.4f); bolt.lineTo(12.8f, 19.2f); bolt.lineTo(17.8f, 17.8f)
+                bolt.lineTo(17.8f, 20.2f); bolt.lineTo(13.8f, 21.2f); bolt.lineTo(14.4f, 19.8f)
+                bolt.lineTo(10.4f, 21.2f); bolt.lineTo(11f, 19.6f); bolt.lineTo(6.2f, 20.6f)
+                bolt.close()
+                c.drawPath(bolt, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.FILL; color = 0xFFFFC107.toInt()
+                })
             }
             MenuIcon.FONT -> {
-                c.drawArc(RectF(8.5f, 3f, 15.5f, 10f), 180f, 180f, false, paint)
-                poly(c, 5f, 8f, 19f, 8f, 18f, 20.5f, 6f, 20.5f, close = true)
-                text(c, "T", 12f, 15.5f, 8f)
+                // 字体袋：圆角袋身+内提手弧+T
+                box(c, 4.2f, 7f, 19.8f, 20.8f, 2.2f)
+                c.drawArc(RectF(8f, 3.2f, 16f, 11f), 180f, 180f, false, paint)
+                line(c, 4.2f, 10.6f, 19.8f, 10.6f)
+                text(c, "T", 12f, 16.2f, 8f)
             }
-            MenuIcon.DICT -> { box(c, 4.5f, 4.5f, 19.5f, 19.5f, 3.5f); text(c, "A", 12f, 12.5f, 10f) }
+            MenuIcon.DICT -> { box(c, 3.8f, 3.8f, 20.2f, 20.2f, 3f); line(c, 7.6f, 3.8f, 7.6f, 20.2f); text(c, "A", 14f, 12.5f, 10f) }
             MenuIcon.PHRASE -> {
                 bubble(c, 4f, 4.5f, 20f, 15.5f)
                 line(c, 8f, 9f, 16f, 9f); line(c, 8f, 12.5f, 13.5f, 12.5f)
             }
             MenuIcon.FACE_TRANSLATE -> {
-                box(c, 9f, 4f, 20.5f, 14f, 3f)
-                bubble(c, 3.5f, 9f, 15.5f, 17.5f)
-                line(c, 6.5f, 12.2f, 12.5f, 12.2f); line(c, 6.5f, 15f, 10.5f, 15f)
+                // 原图：双气泡重叠，泡内声波点
+                bubble(c, 10.5f, 4.5f, 22f, 14f)
+                bubble(c, 2f, 8.5f, 14.5f, 18.5f) // 横向重叠
+                for (dx in listOf(5.2f, 8.2f, 11.2f)) c.drawCircle(dx, 13.5f, 1.05f, fill) // 省略号泡
+                // 声波纹泡：三根竖线高低错落
+                line(c, 14.6f, 8.2f, 14.6f, 10.4f)
+                line(c, 16.8f, 7.2f, 16.8f, 11.4f)
+                line(c, 19f, 8.2f, 19f, 10.4f)
             }
             MenuIcon.PHOTO -> {
                 poly(c, 9f, 4.5f, 4.5f, 4.5f, 4.5f, 9f)
@@ -311,16 +341,26 @@ private class MenuIconView(
                 mic(c, 12f, 7f, 4f, 6.5f)
             }
             MenuIcon.CROSS_SCREEN -> {
-                box(c, 9.5f, 4f, 20.5f, 15f, 2.5f)
-                box(c, 3.5f, 9f, 14.5f, 20f, 2.5f)
-                mic(c, 9f, 11.5f, 3.4f, 4.5f)
+                // 原图：电脑显示器+右下手机
+                box(c, 2.2f, 3.8f, 16.8f, 14.8f, 2f) // 笔记本屏
+                line(c, 1.6f, 17.6f, 17.4f, 17.6f) // 笔记本底座
+                line(c, 3.4f, 14.8f, 2.4f, 17.6f); line(c, 15.6f, 14.8f, 16.6f, 17.6f)
+                // 屏内麦克风：细胶囊+弧托+竖杆，不像人头
+                box(c, 8.3f, 5.6f, 10.7f, 10.6f, 1.2f)
+                c.drawArc(RectF(7.2f, 7.6f, 11.8f, 12.2f), 0f, 180f, false, paint)
+                line(c, 9.5f, 12.2f, 9.5f, 13.6f)
+                box(c, 15.8f, 9.5f, 21.8f, 20.8f, 1.8f) // 手机
+                line(c, 17.6f, 18.9f, 20f, 18.9f)
             }
             MenuIcon.NIGHT -> {
-                val p = Path()
-                p.addArc(RectF(4f, 3f, 20f, 19f), 40f, 280f)
-                p.arcTo(RectF(8.5f, 1.5f, 23.5f, 16.5f), -56f, -230f, false)
+                // 原图：单弯月细线
+                paint.strokeWidth = 1.3f
+                val p = Path() // 单弯月：外弧+内凹弧一条闭合线
+                p.addArc(RectF(4f, 3f, 20f, 19f), 52f, 256f)
+                p.quadTo(10f, 11f, 16.9f, 17.3f) // 内凹弧回起点，单弯月开口向右
                 p.close()
                 c.drawPath(p, paint)
+                paint.strokeWidth = 1.45f
             }
             MenuIcon.KEYBOARD_ADJUST -> {
                 box(c, 4f, 4f, 20f, 20f, 3.5f)
@@ -329,9 +369,11 @@ private class MenuIconView(
                 poly(c, 13f, 15.2f, 8.8f, 15.2f, 8.8f, 11f)
             }
             MenuIcon.SOUND -> {
-                poly(c, 4f, 10f, 8f, 10f, 13f, 6f, 13f, 18f, 8f, 14f, 4f, 14f, close = true)
-                poly(c, 16f, 9f, 18f, 12f, 16f, 15f)
-                poly(c, 18.8f, 7f, 21f, 12f, 18.8f, 17f)
+                // 原图：喇叭+右侧锯齿波
+                poly(c, 3.5f, 10f, 7.5f, 10f, 12f, 6.2f, 12f, 17.8f, 7.5f, 14f, 3.5f, 14f, close = true)
+                paint.strokeWidth = 1.15f
+                poly(c, 15.2f, 6.4f, 18.6f, 8.7f, 15.2f, 11f, 18.6f, 13.3f, 15.2f, 15.6f, 18.6f, 17.9f) // 锯齿波三齿
+                paint.strokeWidth = 1.45f
             }
             MenuIcon.FONT_SIZE -> { box(c, 4.5f, 4.5f, 19.5f, 19.5f, 3.5f); text(c, "T", 12f, 12.5f, 10f) }
             MenuIcon.TOOLBAR -> {
@@ -340,9 +382,17 @@ private class MenuIconView(
                 line(c, 12f, 12f, 12f, 17f); line(c, 9.5f, 14.5f, 14.5f, 14.5f)
             }
             MenuIcon.GAME -> {
-                box(c, 3.5f, 8f, 20.5f, 17.5f, 4.5f)
-                line(c, 8f, 10.8f, 8f, 14.8f); line(c, 6f, 12.8f, 10f, 12.8f)
-                c.drawCircle(16f, 12.8f, 1.7f, paint)
+                // 原图手柄约50x50占满图标格，不缩一圈
+                val p = Path()
+                p.moveTo(7f, 6f); p.lineTo(17f, 6f)
+                p.quadTo(20.5f, 6f, 21.2f, 10f); p.lineTo(22f, 16f)
+                p.quadTo(22.3f, 19f, 19.8f, 18.6f); p.lineTo(16.8f, 15.5f)
+                p.lineTo(7.2f, 15.5f); p.lineTo(4.2f, 18.6f)
+                p.quadTo(1.7f, 19f, 2f, 16f); p.lineTo(2.8f, 10f)
+                p.quadTo(3.5f, 6f, 7f, 6f); p.close()
+                c.drawPath(p, paint)
+                line(c, 7.5f, 9.5f, 7.5f, 13.5f); line(c, 5.5f, 11.5f, 9.5f, 11.5f)
+                c.drawCircle(16.5f, 11.5f, 1.9f, paint)
             }
             MenuIcon.LANGUAGE -> {
                 c.drawCircle(12f, 12f, 8f, paint)
@@ -350,9 +400,14 @@ private class MenuIconView(
                 line(c, 4f, 12f, 20f, 12f)
             }
             MenuIcon.MODE -> {
-                box(c, 4f, 4f, 20f, 20f, 3.5f)
-                line(c, 8f, 10f, 15.5f, 10f); poly(c, 13.5f, 8f, 15.8f, 10f, 13.5f, 12f)
-                line(c, 16f, 14.5f, 8.5f, 14.5f); poly(c, 10.5f, 12.5f, 8.2f, 14.5f, 10.5f, 16.5f)
+                // 原图：框内细单线⇌（上行右指、下行左指）
+                box(c, 2.8f, 3.2f, 21.2f, 20.8f, 3.2f) // 圆角方框
+                paint.strokeWidth = 1.05f
+                line(c, 6f, 9.2f, 16.4f, 9.2f)
+                poly(c, 14.2f, 7f, 16.6f, 9.2f, 14.2f, 11.4f)
+                line(c, 18f, 14.8f, 7.6f, 14.8f)
+                poly(c, 9.8f, 12.6f, 7.4f, 14.8f, 9.8f, 17f)
+                paint.strokeWidth = 1.45f
             }
             MenuIcon.SETTINGS -> {
                 val p = Path()
@@ -374,19 +429,24 @@ private class MenuIconView(
                 c.drawCircle(15.5f, 8.5f, 2f, paint)
             }
             MenuIcon.CUSTOM_PHRASE -> {
-                box(c, 8.5f, 4f, 20f, 15.5f, 2.5f)
-                box(c, 4f, 8.5f, 15.5f, 20f, 2.5f)
-                text(c, "A", 8f, 14.8f, 7.5f)
-                line(c, 11.5f, 12.5f, 14f, 12.5f); line(c, 11.5f, 15.5f, 14f, 15.5f)
+                // 原图：A≡卡片
+                c.save()
+                runCatching { c.clipOutRect(RectF(2.8f, 7f, 17.8f, 20.5f)) }
+                box(c, 6.5f, 2.8f, 21.2f, 15.5f, 2.5f) // 后层卡，不压前卡A≡
+                c.restore()
+                box(c, 2.8f, 7f, 17.8f, 20.5f, 2.5f) // 前层卡A≡
+                text(c, "A", 7.2f, 14f, 9.5f)
+                line(c, 11.4f, 10.8f, 15.6f, 10.8f)
+                line(c, 11.4f, 13.8f, 15.6f, 13.8f)
+                line(c, 11.4f, 16.8f, 15.6f, 16.8f)
             }
             MenuIcon.PRIVACY -> {
-                val p = Path()
-                p.moveTo(12f, 3.5f); p.lineTo(19f, 6f); p.lineTo(19f, 12f)
-                p.cubicTo(19f, 16.5f, 15.8f, 19.2f, 12f, 20.5f)
-                p.cubicTo(8.2f, 19.2f, 5f, 16.5f, 5f, 12f)
-                p.lineTo(5f, 6f); p.close()
-                c.drawPath(p, paint)
-                poly(c, 9.2f, 12f, 11.2f, 14f, 15f, 9.8f)
+                // 原图：立方体
+                // 左右两半张开的立方体，中间留缝
+                poly(c, 11f, 3.8f, 3.6f, 7.8f, 3.6f, 15.8f, 11f, 19.8f, close = true)
+                poly(c, 13f, 3.8f, 20.4f, 7.8f, 20.4f, 15.8f, 13f, 19.8f, close = true)
+                poly(c, 3.6f, 7.8f, 11f, 11.8f, 11f, 19.8f)
+                poly(c, 20.4f, 7.8f, 13f, 11.8f, 13f, 19.8f)
             }
             MenuIcon.FEEDBACK -> {
                 bubble(c, 4f, 4.5f, 20f, 15.5f)
@@ -439,6 +499,19 @@ object MenuPanel {
         MenuIcon.FEEDBACK to "意见反馈",
     )
 
+    private val defaultHidden = setOf(
+        "语音", "皮肤", "常用语", "面对面翻译", "拍照输入",
+        "祝福语", "离线语音", "跨屏输入", "个性短语", "隐私输入",
+    )
+    private fun visibleItems(): List<Pair<MenuIcon, String>> {
+        val hidden = runCatching {
+            val f = File(DataManager.userDataDir, "menu_hidden.txt")
+            if (f.exists()) f.readLines().map { it.trim().trim('\uFEFF') }.filter { it.isNotEmpty() }.toSet()
+            else defaultHidden
+        }.getOrDefault(defaultHidden)
+        return items.filter { it.second !in hidden }
+    }
+
     fun isShowing() = overlay?.parent != null
 
     fun dismiss() {
@@ -460,7 +533,8 @@ object MenuPanel {
         // 顶栏照截图：圆形头像 + 名字 = 登录账号显示处，点进软件内「我的」个人页。
         val header = LinearLayout(service).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(40f), dp(12f), dp(32f), dp(2f))
+            setPadding(dp(40f), dp(12f), dp(25f), dp(2f))
+            setBackgroundColor(colors.bg) // 固定头不透明，滚动内容不透字
         }
         val accountName = AccountStore.name(service)
         val loggedIn = AccountStore.loggedIn(service)
@@ -479,7 +553,8 @@ object MenuPanel {
         )
         accountArea.addView(TextView(service).apply {
             text = if (loggedIn) accountName else "点击登录"
-            textSize = 16f; setTextColor(menuLabelColor(colors))
+            textSize = 16f
+            setTextColor(if (Color.red(colors.bg) > 200) 0xFF636363.toInt() else colors.text) // 名字灰99（原图）
             setPadding(dp(11f), 0, 0, 0)
         })
         header.addView(accountArea)
@@ -488,11 +563,15 @@ object MenuPanel {
             setOnClickListener { dismiss() }
         })
         root.addView(header)
-        val grid = GridLayout(service).apply { columnCount = 4 }
-        for ((icon, label) in items) {
+        val grid = GridLayout(service).apply {
+            columnCount = 4
+            // 四列中心x160/361/560/758、首行图标中心y226（原图）
+            setPadding(dp(27f), dp(15f), dp(27f), dp(16f)) // 底垫高：滚到底行界对齐，半截标签进遮罩
+        }
+        for ((icon, label) in visibleItems()) {
             val cell = LinearLayout(service).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-                setPadding(0, dp(16f), 0, dp(13f))
+                setPadding(0, dp(13f), 0, dp(3f)) // 图标加大后收行距，第三行标签完整露出
                 layoutParams = GridLayout.LayoutParams().apply {
                     width = 0; columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
                 }
@@ -500,7 +579,7 @@ object MenuPanel {
             }
             // 图标照截图约 55px（截图宽 921px）：30dp 画布内 24 单位字形。
             cell.addView(MenuIconView(service, icon, colors.icon).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(27f), dp(27f))
+                layoutParams = LinearLayout.LayoutParams(dp(29f), dp(29f)) // 图标收至原图54px档
             })
             // 照她截图所有标签同色同大小，不用灰度区分暂无项（点了会提示暂无）。
             val active = when (label) {
@@ -515,16 +594,36 @@ object MenuPanel {
             cell.addView(TextView(service).apply {
                 text = if (active) "$label·开" else label
                 textSize = 13f; gravity = Gravity.CENTER
+                letterSpacing = -0.02f; includeFontPadding = false; maxLines = 1
                 setTextColor(if (active) 0xFF2E7CF6.toInt() else menuLabelColor(colors))
-                setPadding(0, dp(7f), 0, 0)
+                setPadding(0, dp(5f), 0, dp(2f))
             })
             grid.addView(cell)
         }
-        root.addView(ScrollView(service).apply {
-            isVerticalScrollBarEnabled = false
+        // 滚动区裁剪在固定头下方，头下加不透明渐隐罩：滚到半行不露残字、不透顶栏
+        val scrollWrap = FrameLayout(service).apply {
             layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
+            clipChildren = true; clipToPadding = true
+        }
+        val fadeMask = View(service).apply {
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(colors.bg or 0xFF000000.toInt(), colors.bg or 0xFF000000.toInt(), colors.bg or 0xFF000000.toInt(), colors.bg and 0x00FFFFFF),
+            )
+            layoutParams = FrameLayout.LayoutParams(-1, dp(26f))
+            isClickable = false; isFocusable = false; alpha = 0f
+        }
+        scrollWrap.addView(ScrollView(service).apply {
+            isVerticalScrollBarEnabled = false
+            clipChildren = true; clipToPadding = true
+            layoutParams = FrameLayout.LayoutParams(-1, -1)
             addView(grid)
+            setOnScrollChangeListener { _, _, y, _, _ ->
+                fadeMask.alpha = if (y > 0) 1f else 0f
+            }
         })
+        scrollWrap.addView(fadeMask)
+        root.addView(scrollWrap)
         if (service.attachOverlay(root, topOnly = false)) overlay = root
     }
 
@@ -651,12 +750,110 @@ object MenuPanel {
     }
 }
 
-/** 键盘选择面板：照截图 8 项，当前 26 键拼音蓝色选中。 */
+/** 键盘选择图标：照原图5020开口边框+框内字+右下小下标；手写手指、笔画折笔。 */
+private class KbSelectIconView(
+    context: android.content.Context,
+    private val main: String,
+    private val sub: String,
+    private val color: Int,
+) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeWidth = 1.5f
+        strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; color = this@KbSelectIconView.color
+    }
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = this@KbSelectIconView.color; textAlign = Paint.Align.CENTER
+    }
+    override fun onDraw(c: Canvas) {
+        super.onDraw(c)
+        val sc = minOf(width, height) / 24f
+        c.translate((width - 24 * sc) / 2, (height - 24 * sc) / 2)
+        c.scale(sc, sc)
+        when (main) {
+            "hand" -> {
+                // 方框右下留缺口给半/全下标（同拼字框），下标不贴框角
+                val fr = Path()
+                fr.moveTo(15.6f, 3.2f); fr.lineTo(6.2f, 3.2f)
+                fr.quadTo(3.2f, 3.2f, 3.2f, 6.2f); fr.lineTo(3.2f, 15.6f)
+                fr.quadTo(3.2f, 18.6f, 6.2f, 18.6f); fr.lineTo(14f, 18.6f)
+                c.drawPath(fr, paint)
+                val fr2 = Path()
+                fr2.moveTo(18.6f, 14f); fr2.lineTo(18.6f, 6.2f)
+                fr2.quadTo(18.6f, 3.2f, 15.6f, 3.2f)
+                c.drawPath(fr2, paint)
+                // 手形缩小内收：四边与框留白，不再粘框像瓶子
+                val f = Path()
+                f.moveTo(9.2f, 16.6f)
+                f.lineTo(9.2f, 13.4f)
+                f.quadTo(9.2f, 11.9f, 10.6f, 11.5f) // 拇指根
+                f.lineTo(10.6f, 7f)
+                f.quadTo(10.6f, 5.6f, 11.9f, 5.6f) // 食指竖直点按、尖圆头
+                f.quadTo(13.2f, 5.6f, 13.2f, 7f)
+                f.lineTo(13.2f, 10.4f)
+                f.quadTo(14.3f, 9.6f, 15f, 10.6f) // 中指弯丘
+                f.quadTo(16f, 10.2f, 16.2f, 11.4f) // 无名指弯丘
+                f.lineTo(16.2f, 14.4f)
+                f.quadTo(16.2f, 16.6f, 14.2f, 16.6f)
+                f.close()
+                c.drawPath(f, paint)
+                c.drawCircle(11.9f, 8.2f, 0.5f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.FILL; color = this@KbSelectIconView.color
+                }) // 指尖点按点
+            }
+            "stroke" -> {
+                c.drawRoundRect(RectF(3.5f, 3.5f, 20.5f, 20.5f), 3.5f, 3.5f, paint)
+                val p = Path() // ┐形笔画：横折
+                paint.strokeWidth = 1.3f // 细笔画带弯钩
+                p.moveTo(7f, 7.2f); p.lineTo(15.8f, 7.2f)
+                p.quadTo(17.4f, 7.2f, 17.4f, 8.8f); p.lineTo(17.4f, 14.8f)
+                p.quadTo(17.4f, 17.6f, 14.4f, 17.4f) // 横折钩：竖到底向左上挑钩
+                p.lineTo(13.2f, 15.6f)
+                c.drawPath(p, paint)
+                paint.strokeWidth = 1.5f
+            }
+            "生" -> {
+                c.drawRoundRect(RectF(3.5f, 3.5f, 20.5f, 20.5f), 3.5f, 3.5f, paint)
+                textPaint.textSize = 11f
+                c.drawText("生", 12f, 12f + 4f, textPaint)
+            }
+            else -> {
+                // 接近完整框：只在右下角小缺口，下标压角
+                val p = Path()
+                p.moveTo(15.8f, 3.4f); p.lineTo(6f, 3.4f)
+                p.quadTo(3.4f, 3.4f, 3.4f, 6f); p.lineTo(3.4f, 15.6f)
+                p.quadTo(3.4f, 18.2f, 6f, 18.2f); p.lineTo(14.6f, 18.2f)
+                c.drawPath(p, paint)
+                val p2 = Path()
+                p2.moveTo(18.4f, 14.8f); p2.lineTo(18.4f, 6f)
+                p2.quadTo(18.4f, 3.4f, 15.8f, 3.4f)
+                c.drawPath(p2, paint)
+                textPaint.textSize = if (main == "EN") 8.5f else 10f
+                c.drawText(main, 10.8f, 10.8f + 3.6f, textPaint)
+            }
+        }
+        if (sub.isNotEmpty()) {
+            textPaint.textSize = if (sub.length > 1) 7f else 8f
+            textPaint.textAlign = Paint.Align.LEFT
+            if (main == "hand") {
+                textPaint.textSize = 7.8f
+                c.drawText(sub, 17f, 22.8f, textPaint) // 半/全下标落在框缺口外，不贴框角
+            } else {
+                c.drawText(sub, if (sub.length > 1) 15.6f else 16.8f, 22.4f, textPaint)
+            }
+            textPaint.textAlign = Paint.Align.CENTER
+        }
+    }
+}
+
+/** 键盘选择面板：照原图5020八项，选中只有图标变蓝、标签仍灰；无多余输入选项卡。 */
 object KeyboardSelectPanel {
     private var overlay: View? = null
+    // main/sub/label：拼+9、拼+26、EN+26、拼+双、手指+半、手指+全、折笔、生
     private val items = listOf(
-        "拼9" to "9键拼音", "拼26" to "26键拼音", "EN26" to "26键英文", "拼双" to "双键拼音",
-        "半" to "半屏手写", "全" to "全屏手写", "㇏" to "笔画输入", "生" to "生僻字",
+        Triple("拼", "9", "9键拼音"), Triple("拼", "26", "26键拼音"),
+        Triple("EN", "26", "26键英文"), Triple("拼", "双", "双键拼音"),
+        Triple("hand", "半", "半屏手写"), Triple("hand", "全", "全屏手写"),
+        Triple("stroke", "", "笔画输入"), Triple("生", "", "生僻字"),
     )
 
     fun isShowing() = overlay?.parent != null
@@ -679,127 +876,61 @@ object KeyboardSelectPanel {
         }
         val header = LinearLayout(service).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(20f), dp(6f), dp(20f), dp(0f))
+            setPadding(dp(36.5f), dp(10f), dp(25f), dp(4f)) // 标题x86（原图）
+            setBackgroundColor(colors.bg)
         }
         header.addView(TextView(service).apply {
-            text = "键盘选择"; textSize = 18f; setTextColor(colors.text)
+            text = "键盘选择"; textSize = 19f
+            setTextColor(if (Color.red(colors.bg) > 200) 0xFF333338.toInt() else colors.text)
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         })
-        header.addView(TextView(service).apply {
-            text = "↩"; textSize = 32f; setTextColor(colors.sub)
-            setPadding(dp(12f), 0, 0, 0)
+        header.addView(MenuIconView(service, MenuIcon.RETURN, colors.icon).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(42f), dp(30f))
+            contentDescription = "返回"
             setOnClickListener { dismiss() }
         })
         root.addView(header)
-        val grid = GridLayout(service).apply { columnCount = 4 }
-        // 选中态读真相：当前键盘 id + ascii_mode，不写死 26 键拼音。
+        val grid = GridLayout(service).apply {
+            columnCount = 4
+            setPadding(dp(27f), dp(16f), dp(27f), dp(10f)) // 图标行y225/416（原图）
+        }
         val currentId = KeyboardWindow.currentKeyboardId
         val ascii = service.isAsciiMode()
-        for ((icon, label) in items) {
+        for ((main, sub, label) in items) {
             val selected = when (label) {
                 "26键英文" -> ascii || currentId == "letter"
-                // 从数字/符号页进来 currentId 不是主键盘时，默认选中26键拼音（深色也生效）
                 "26键拼音" -> !ascii && currentId !in setOf("9jian", "wanxiang_t9", "letter")
                 "9键拼音" -> currentId in setOf("9jian", "wanxiang_t9")
                 else -> false
             }
             val cell = LinearLayout(service).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-                setPadding(dp(6f), dp(2f), dp(6f), dp(2f))
+                setPadding(dp(6f), dp(21f), dp(6f), dp(8f))
                 layoutParams = GridLayout.LayoutParams().apply {
                     width = 0; columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
                 }
                 setOnClickListener { onItem(service, label) }
-                // 其余不置灰：手写/笔画/双键照原图正常显示，点了提示暂无
             }
-            // 小方框图标+下标灰标签，选中蓝框蓝字
-            cell.addView(TextView(service).apply {
-                text = icon; textSize = 13f; gravity = Gravity.CENTER; maxLines = 1
-                setTextColor(if (selected) 0xFF2E7CF6.toInt() else colors.icon)
-                background = GradientDrawable().apply {
-                    cornerRadius = dp(9f).toFloat()
-                    setStroke(
-                        dp(1.6f),
-                        if (selected) 0xFF2E7CF6.toInt() else colors.hint,
-                    )
-                    if (selected) setColor(0x1A2E7CF6)
-                }
-                layoutParams = LinearLayout.LayoutParams(dp(36f), dp(36f))
-            })
+            cell.addView(
+                KbSelectIconView(
+                    service, main, sub,
+                    if (selected) 0xFF2E7CF6.toInt() else colors.icon,
+                ).apply { layoutParams = LinearLayout.LayoutParams(dp(32f), dp(32f)) },
+            )
             cell.addView(TextView(service).apply {
                 text = label
-                textSize = 12f; gravity = Gravity.CENTER
-                setTextColor(if (selected) 0xFF2E7CF6.toInt() else menuLabelColor(colors))
-                setPadding(0, dp(4f), 0, 0)
+                textSize = 13f; gravity = Gravity.CENTER
+                // 原图选中态标签仍灰，只有图标变蓝
+                setTextColor(menuLabelColor(colors))
+                setPadding(0, dp(7f), 0, 0)
             })
             grid.addView(cell)
         }
-        // 下半屏：输入选项（真开关，状态读 Rime 真值），不再空着。
-        val body = LinearLayout(service).apply { orientation = LinearLayout.VERTICAL }
-        body.addView(grid)
-        body.addView(TextView(service).apply {
-            text = "输入选项"; textSize = 15f; setTextColor(colors.text)
-            setPadding(dp(20f), dp(6f), dp(20f), dp(0f))
-        })
-        fun optionRow(label: String, desc: String, option: String, invert: Boolean) {
-            val row = LinearLayout(service).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                background = GradientDrawable().apply {
-                    cornerRadius = dp(14f).toFloat(); setColor(colors.card)
-                }
-                setPadding(dp(16f), dp(7f), dp(12f), dp(7f))
-                layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
-                    marginStart = dp(16f); marginEnd = dp(16f); topMargin = dp(5f)
-                }
-            }
-            val col = LinearLayout(service).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-            }
-            col.addView(TextView(service).apply {
-                text = label; textSize = 15f; setTextColor(colors.text)
-            })
-            col.addView(TextView(service).apply {
-                text = desc; textSize = 11f; setTextColor(colors.sub)
-                setPadding(dp(8f), 0, 0, 0)
-            })
-            row.addView(col)
-            val pill = TextView(service).apply {
-                text = "…"; textSize = 13f; gravity = Gravity.CENTER
-                setPadding(dp(14f), dp(5f), dp(14f), dp(5f))
-            }
-            fun paintPill(on: Boolean) {
-                pill.text = if (on) "已开" else "已关"
-                pill.setTextColor(if (on) 0xFFFFFFFF.toInt() else colors.sub)
-                pill.background = GradientDrawable().apply {
-                    cornerRadius = dp(14f).toFloat()
-                    setColor(if (on) 0xFF2E7CF6.toInt() else colors.chip)
-                }
-            }
-            row.addView(pill)
-            service.getRimeOption(option) { v -> paintPill(if (invert) !v else v) }
-            row.setOnClickListener {
-                service.toggleRimeOption(option) { v ->
-                    val on = if (invert) !v else v
-                    paintPill(on)
-                    toast(service, label + if (on) "已开" else "已关")
-                }
-            }
-            body.addView(row)
-        }
-        // simplification 语义反：开=简体，所以繁体行取反。
-        optionRow("繁体输入", "候选字按繁体出", "simplification", invert = true)
-        optionRow("生僻字", "大字集，𲰼这类字也能打", "extended_charset", invert = false)
-        body.addView(TextView(service).apply {
-            text = "手写、笔画、双键还没做，点了会提示暂无。"
-            textSize = 12f; setTextColor(colors.sub)
-            setPadding(dp(20f), dp(6f), dp(20f), dp(8f))
-        })
-        // 小屏/横屏下放不下就滚动，别把下面裁掉点不到。
         root.addView(ScrollView(service).apply {
             isVerticalScrollBarEnabled = false
+            clipChildren = true; clipToPadding = true
             layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
-            addView(body)
+            addView(grid)
         })
         if (service.attachOverlay(root, topOnly = false)) overlay = root
     }
@@ -832,6 +963,43 @@ object KeyboardSelectPanel {
     }
 }
 
+/** 翻译钮图标：照原图5021左右开口括号式圆弧+译字，不是完整圆圈。 */
+private class TranslateIconView(
+    context: android.content.Context,
+    private val color: Int,
+) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeWidth = 1.25f
+        strokeCap = Paint.Cap.ROUND; color = this@TranslateIconView.color
+    }
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = this@TranslateIconView.color; textAlign = Paint.Align.CENTER
+    }
+    override fun onDraw(c: Canvas) {
+        super.onDraw(c)
+        val sc = minOf(width, height) / 24f
+        c.translate((width - 24 * sc) / 2, (height - 24 * sc) / 2)
+        c.scale(sc, sc)
+        // 圆圈+译字，右侧单条细弧贴圈（原图5021，墨迹56x57）
+        c.drawCircle(10.2f, 12f, 9.2f, paint)
+        textPaint.textSize = 11f
+        c.drawText("译", 10.2f, 12f + 4f, textPaint)
+        paint.strokeWidth = 0.95f // 右弧细弧贴圈
+        c.drawArc(RectF(11.8f, 3.6f, 22.6f, 20.4f), -50f, 100f, false, paint)
+        paint.strokeWidth = 1.25f
+    }
+}
+
+private fun dirLabel(zhToEn: Boolean): CharSequence {
+    val base = if (zhToEn) "中→英▼" else "英→中▼"
+    return android.text.SpannableString(base).apply {
+        setSpan(
+            android.text.style.RelativeSizeSpan(0.55f), 3, 4,
+            android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+        )
+    }
+}
+
 /**
  * 翻译条：盖在候选栏位置，键盘照常打字，字进条里不进输入框；
  * 点「译」翻译并把译文上屏，点方向胶囊切换中英方向，取消/关闭退出。
@@ -843,9 +1011,10 @@ object TranslateBar {
     private var bypass = false
     private var textView: TextView? = null
     private var dirView: TextView? = null
-    private var translateButton: TextView? = null
+    private var translateButton: View? = null
     private var closeView: TextView? = null
-    private var resultView: TextView? = null
+    private var resultView: View? = null
+    private var resultTextView: TextView? = null
     private var resultText: String = ""
     private var translating = false
     // 代次：每次关闭/取消 +1，迟到的翻译结果凭代次作废，取消后绝不上屏。
@@ -861,6 +1030,8 @@ object TranslateBar {
         if (!isActive() || bypass) return false
         buffer.append(text)
         refresh()
+        // 布局落定后再刷一次：长句按真实宽度显示尾部+光标，不截断看不见尾巴
+        textView?.post { refresh() }
         return true
     }
 
@@ -896,27 +1067,18 @@ object TranslateBar {
         translateButton = null
         closeView = null
         resultView = null
+        resultTextView = null
         resultText = ""
     }
 
     /** 译文结果行：显示译文，点它才上屏（不自动打进输入框）。 */
     internal fun showResult(service: TrimeInputMethodService, result: String) {
         resultText = result
-        val colors = PanelColors.current()
-        resultView?.apply {
-            text = "译文：$result（点这里上屏）"
-            setTextColor(colors.text)
-            visibility = View.VISIBLE
-            setOnClickListener {
-                bypass = true
-                service.commitText(resultText)
-                bypass = false
-                dismiss()
-            }
-        }
-        // 结果行出现时条变高一行
+        resultTextView?.text = result
+        resultView?.visibility = View.VISIBLE
+        // 结果卡自适应两行完整：面板长高到128dp，结果行wrap不被压
         (overlay as? View)?.layoutParams = (overlay as? View)?.layoutParams?.apply {
-            height = dpOf(service, 120f) // 输入行56+间距6+结果行两行字
+            height = dpOf(service, 128f)
         }
         overlay?.requestLayout()
     }
@@ -930,7 +1092,7 @@ object TranslateBar {
         val root = LinearLayout(service).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(colors.bg)
-            setPadding(dp(12f), dp(6f), dp(12f), dp(6f))
+            setPadding(dp(33f), dp(12f), dp(37f), dp(12f)) // 白条x78-738、取消中心x799（原图5021）
         }
         val row = LinearLayout(service).apply { gravity = Gravity.CENTER_VERTICAL }
         val pill = LinearLayout(service).apply {
@@ -944,35 +1106,32 @@ object TranslateBar {
         }
         dirView = TextView(service).apply {
             // 按当前方向初始化，别每次重开都显示中→英、实际却是英→中。
-            text = if (zhToEn) "中→英 ▾" else "英→中 ▾"
+            text = dirLabel(zhToEn)
             textSize = 15f; setTextColor(Color.WHITE)
+            includeFontPadding = false; maxLines = 1
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
                 cornerRadius = dp(16f).toFloat()
                 setColor(0xFF2E7CF6.toInt())
             }
-            setPadding(dp(12f), 0, dp(12f), 0)
-            layoutParams = LinearLayout.LayoutParams(-2, dp(27f)) // 蓝胶囊高64px
+            setPadding(dp(3f), 0, dp(3f), 0)
+            layoutParams = LinearLayout.LayoutParams(dp(65f), dp(24f)) // 蓝丸153x56px（原图）
             setOnClickListener {
                 zhToEn = !zhToEn
-                text = if (zhToEn) "中→英 ▾" else "英→中 ▾"
+                text = dirLabel(zhToEn)
             }
         }
         pill.addView(dirView)
-        translateButton = TextView(service).apply {
-            text = "译"; textSize = 16f; setTextColor(colors.text)
-            gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setStroke(dp(2f), colors.text)
-            }
-            setPadding(0, 0, 0, 0)
-            layoutParams = LinearLayout.LayoutParams(dp(21f), dp(21f)).apply { // 译圈50px
+        // 可见的翻译触发：开口括号译图标钮（点它翻译，回车也可）
+        val tBtn = TranslateIconView(service, colors.text).apply {
+            contentDescription = "翻译"
+            layoutParams = LinearLayout.LayoutParams(dp(26f), dp(26f)).apply {
                 marginStart = dp(8f)
             }
             setOnClickListener { translate(service) }
         }
-        pill.addView(translateButton)
+        translateButton = tBtn
+        pill.addView(tBtn)
         textView = TextView(service).apply {
             text = "在此输入要翻译的语句"; textSize = 14f
             setTextColor(colors.hint)
@@ -984,23 +1143,46 @@ object TranslateBar {
         pill.addView(textView)
         row.addView(pill)
         closeView = TextView(service).apply {
-            text = "取消"; textSize = 15f; setTextColor(colors.text)
-            setPadding(dp(14f), dp(6f), dp(2f), dp(6f))
+            text = "取消"; textSize = 16.5f; setTextColor(colors.text)
+            setPadding(dp(11f), dp(6f), dp(0f), dp(6f))
             setOnClickListener { dismiss() }
         }
         row.addView(closeView)
         root.addView(row)
-        resultView = TextView(service).apply {
-            textSize = 14f; setTextColor(colors.text)
-            maxLines = 2
+        // 结果行：译文与上屏按钮分开，说明文字不混进译文
+        val resultRow = LinearLayout(service).apply {
+            gravity = Gravity.CENTER_VERTICAL
             visibility = View.GONE
             background = GradientDrawable().apply {
                 cornerRadius = dp(14f).toFloat(); setColor(colors.card)
             }
-            setPadding(dp(14f), dp(8f), dp(14f), dp(8f))
+            setPadding(dp(14f), dp(8f), dp(10f), dp(8f))
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6f) }
         }
-        root.addView(resultView)
+        resultTextView = TextView(service).apply {
+            textSize = 14f; setTextColor(colors.text)
+            maxLines = 3; includeFontPadding = true
+            setLineSpacing(0f, 1.15f)
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        resultRow.addView(resultTextView)
+        resultRow.addView(TextView(service).apply {
+            text = "上屏"; textSize = 14f; setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                cornerRadius = dp(14f).toFloat(); setColor(0xFF2E7CF6.toInt())
+            }
+            setPadding(dp(16f), dp(7f), dp(16f), dp(7f))
+            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10f) }
+            setOnClickListener {
+                bypass = true
+                service.commitText(resultText)
+                bypass = false
+                dismiss()
+            }
+        })
+        resultView = resultRow
+        root.addView(resultRow)
         if (service.attachOverlay(root, topOnly = true, heightDp = 56)) overlay = root
     }
 
@@ -1014,15 +1196,17 @@ object TranslateBar {
             } else {
                 // 只显示能放下的尾部+光标，不加省略号
                 val full = buffer.toString()
-                val avail = if (width > 0) width - paddingLeft - paddingRight else 0
+                val avail = if (width > 0) width - paddingLeft - paddingRight - (10f * resources.displayMetrics.density).toInt() // 给光标留位
+                    else (resources.displayMetrics.widthPixels * 0.52f).toInt()
                 text = if (avail > 0) {
                     var start = 0
                     while (start < full.length &&
-                        paint.measureText(full.substring(start) + "▏") > avail
+                        paint.measureText("…" + full.substring(start) + "▏") > avail
                     ) start++
-                    full.substring(start) + "▏"
+                    // 左省略指示+尾部+光标，可核对前面还有字
+                    (if (start > 0) "…" else "") + full.substring(start) + "▏"
                 } else {
-                    full.takeLast(18) + "▏"
+                    "…" + full.takeLast(13) + "▏"
                 }
                 setTextColor(colors.text)
             }
@@ -1104,6 +1288,7 @@ object MyPage {
     }
 
     fun show(service: TrimeInputMethodService) {
+        ClipboardCandidateBar.dismiss()
         dismiss()
         MenuPanel.dismiss()
         KeyboardSelectPanel.dismiss()
@@ -1119,15 +1304,15 @@ object MyPage {
         // 顶栏：返回箭头 + 我的
         val header = LinearLayout(service).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14f), dp(4f), dp(20f), dp(0f))
+            setPadding(dp(14f), dp(0f), dp(20f), dp(0f))
         }
         header.addView(MenuIconView(service, MenuIcon.RETURN, colors.icon).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(42f), dp(34f))
+            layoutParams = LinearLayout.LayoutParams(dp(42f), dp(28f))
             contentDescription = "返回菜单"
             setOnClickListener { dismiss(); MenuPanel.toggle(service) }
         })
         header.addView(TextView(service).apply {
-            text = "我的"; textSize = 19f; setTextColor(colors.text)
+            text = "我的"; textSize = 17f; setTextColor(colors.text)
             setPadding(dp(6f), 0, 0, 0)
         })
         root.addView(header)
@@ -1137,9 +1322,9 @@ object MyPage {
             background = GradientDrawable().apply {
                 cornerRadius = dp(16f).toFloat(); setColor(colors.card)
             }
-            setPadding(dp(18f), dp(5f), dp(18f), dp(5f))
+            setPadding(dp(18f), dp(2f), dp(18f), dp(2f))
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
-                marginStart = dp(16f); marginEnd = dp(16f); topMargin = dp(6f)
+                marginStart = dp(16f); marginEnd = dp(16f); topMargin = dp(2f)
             }
         }
         card.addView(
@@ -1147,7 +1332,7 @@ object MyPage {
                 service,
                 if (loggedIn) name.take(1).ifEmpty { "颜" } else "登",
                 AccountStore.palette(service),
-            ).apply { layoutParams = LinearLayout.LayoutParams(dp(34f), dp(34f)) },
+            ).apply { layoutParams = LinearLayout.LayoutParams(dp(26f), dp(26f)) },
         )
         val nameCol = LinearLayout(service).apply {
             orientation = LinearLayout.VERTICAL
@@ -1155,12 +1340,12 @@ object MyPage {
         }
         nameCol.addView(TextView(service).apply {
             text = if (loggedIn) name else "未登录"
-            textSize = 20f; setTextColor(colors.text)
+            textSize = 16f; setTextColor(colors.text)
         })
         nameCol.addView(TextView(service).apply {
             text = if (loggedIn) "本地账号 · 数据只存这台手机" else "点下面登录，名字头像存本地"
-            textSize = 13f; setTextColor(colors.sub)
-            setPadding(0, dp(4f), 0, 0)
+            textSize = 11f; setTextColor(colors.sub)
+            setPadding(0, dp(2f), 0, 0)
         })
         card.addView(nameCol)
         root.addView(card)
@@ -1197,9 +1382,9 @@ object MyPage {
             background = GradientDrawable().apply {
                 cornerRadius = dp(16f).toFloat(); setColor(colors.card)
             }
-            setPadding(dp(18f), dp(6f), dp(18f), dp(6f))
+            setPadding(dp(18f), dp(2f), dp(18f), dp(2f))
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
-                marginStart = dp(16f); marginEnd = dp(16f); topMargin = dp(6f)
+                marginStart = dp(16f); marginEnd = dp(16f); topMargin = dp(4f)
             }
         }
         fun statCol(label: String, value: Long): View {
@@ -1208,14 +1393,14 @@ object MyPage {
                 layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
             }
             col.addView(TextView(service).apply {
-                text = "%,d".format(value); textSize = 19f
+                text = "%,d".format(value); textSize = 14f
                 fontFeatureSettings = "tnum" // 数字等宽对齐
                 setTextColor(colors.text); gravity = Gravity.CENTER
             })
             col.addView(TextView(service).apply {
-                text = label; textSize = 13f
+                text = label; textSize = 11f
                 setTextColor(colors.sub); gravity = Gravity.CENTER
-                setPadding(0, dp(2f), 0, 0)
+                setPadding(0, dp(1f), 0, 0)
             })
             return col
         }
@@ -1227,8 +1412,8 @@ object MyPage {
         statsCard.addView(TextView(service).apply {
             text = if (firstDay != null) "自 $firstDay 开始统计 · 只记字数不记内容"
             else "开始打字后这里会记字数 · 只记字数不记内容"
-            textSize = 12f; setTextColor(colors.sub); gravity = Gravity.CENTER
-            setPadding(0, dp(4f), 0, 0)
+            textSize = 11f; setTextColor(colors.sub); gravity = Gravity.CENTER
+            setPadding(0, dp(2f), 0, 0)
         })
         scroll.addView(statsCard)
         // 设置/版本/检查更新入口直接露出来，不用滚到底才找得到
@@ -1237,20 +1422,34 @@ object MyPage {
                 marginStart = dp(16f); marginEnd = dp(16f); topMargin = dp(6f)
             }
             fun chip(label: String, onClick: () -> Unit) = TextView(service).apply {
-                text = label; textSize = 14f; gravity = Gravity.CENTER
+                text = label; textSize = 13f; gravity = Gravity.CENTER
                 setTextColor(colors.text)
                 background = GradientDrawable().apply {
                     cornerRadius = dp(12f).toFloat(); setColor(colors.card)
                 }
-                setPadding(0, dp(7f), 0, dp(7f))
+                setPadding(0, dp(2f), 0, dp(2f))
                 layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
                     marginStart = dp(4f); marginEnd = dp(4f)
                 }
                 setOnClickListener { onClick() }
             }
             addView(chip("设置") { dismiss(); openSettings(service) })
-            addView(chip("版本 v" + com.osfans.trime.BuildConfig.RELEASE_NUMBER) {
-                toast(service, "当前版本 v" + com.osfans.trime.BuildConfig.RELEASE_NUMBER)
+            // 版本是纯文本行，不做成按钮样
+            addView(TextView(service).apply {
+                // 版本与左右按钮同版式（同卡底），不裸夹在中间
+                text = "版本 v" + com.osfans.trime.BuildConfig.RELEASE_NUMBER
+                textSize = 13f; gravity = Gravity.CENTER
+                // 灰丸上文字加深到可读（靠灰底与白按钮区分不可点，不靠浅字）
+                setTextColor(
+                    if (Color.red(colors.bg) > 200) 0xFF3C3D42.toInt() else 0xFFE9EBEF.toInt(),
+                )
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(12f).toFloat(); setColor(colors.chip) // 灰丸与白按钮区分，非按钮
+                }
+                setPadding(0, dp(2f), 0, dp(2f))
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
+                    marginStart = dp(4f); marginEnd = dp(4f)
+                }
             })
             addView(chip("检查更新") {
                 dismiss()
@@ -1265,26 +1464,28 @@ object MyPage {
             })
         })
         // 每日报告：最近 7 天，每天一条（不被底栏切，底部留白）
-        scroll.addView(TextView(service).apply {
-            text = "每日报告"; textSize = 15f; setTextColor(colors.text)
-            setPadding(dp(20f), dp(7f), dp(20f), dp(0f))
-        })
         val report = InputStats.dailyReport(service, 7)
         val maxCount = report.maxOf { it.second }.coerceAtLeast(1L)
+        scroll.addView(TextView(service).apply {
+            // 进度条刻度说明：满格=近7天最高
+            text = "每日报告（满格 = 近7天最高 ${"%,d".format(maxCount)} 字）"
+            textSize = 13f; setTextColor(colors.text)
+            setPadding(dp(20f), dp(2f), dp(20f), dp(0f))
+        })
         for ((index, entry) in report.withIndex()) {
             val (date, count) = entry
             val r = LinearLayout(service).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(20f), dp(2f), dp(20f), dp(2f))
+                setPadding(dp(20f), dp(0f), dp(20f), dp(0f)) // 7天全露，压缩行高
             }
             r.addView(TextView(service).apply {
                 text = when (index) { 0 -> "今天"; 1 -> "昨天"; else -> date.substring(5) }
-                textSize = 14f; setTextColor(colors.sub)
+                textSize = 11f; setTextColor(colors.sub)
                 layoutParams = LinearLayout.LayoutParams(dp(64f), -2)
             })
             // 字数条：按当天占最大值比例
             val barWrap = FrameLayout(service).apply {
-                layoutParams = LinearLayout.LayoutParams(0, dp(10f), 1f)
+                layoutParams = LinearLayout.LayoutParams(0, dp(6f), 1f)
             }
             barWrap.addView(View(service).apply {
                 background = GradientDrawable().apply {
@@ -1310,7 +1511,7 @@ object MyPage {
             }
             r.addView(barWrap)
             r.addView(TextView(service).apply {
-                text = "%,d 字".format(count); textSize = 14f
+                text = "%,d 字".format(count); textSize = 11f
                 fontFeatureSettings = "tnum"
                 setTextColor(colors.text); gravity = Gravity.END
                 layoutParams = LinearLayout.LayoutParams(dp(84f), -2)
@@ -1342,6 +1543,7 @@ object MyPage {
         scroll.setPadding(0, 0, 0, dp(18f)) // 底部留白，最后一行不被底栏切
         root.addView(ScrollView(service).apply {
             isVerticalScrollBarEnabled = false
+            clipChildren = true; clipToPadding = true
             layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
             addView(scroll)
         })
@@ -1417,86 +1619,69 @@ object MyPage {
     }
 }
 
-/** 点 @ 后邮箱后缀候选条：qq.com/163.com/gmail.com/.com 等，点选上屏。 */
-object EmailSuffixBar {
-    private var overlay: View? = null
-    fun dismiss() {
-        (overlay?.parent as? ViewGroup)?.removeView(overlay)
-        overlay = null
-    }
-    fun show(service: TrimeInputMethodService) {
-        dismiss()
-        fun dp(v: Float) = dpOf(service, v)
-        val colors = PanelColors.current()
-        val suffixes = listOf("qq.com", "163.com", "gmail.com", ".com", "126.com", "outlook.com", "hotmail.com", "icloud.com", ".cn", ".net")
-        val row = LinearLayout(service).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(colors.bg)
-            setPadding(dp(8f), dp(6f), dp(8f), dp(6f))
-        }
-        suffixes.forEach { suf ->
-            row.addView(TextView(service).apply {
-                text = suf; textSize = 16f; setTextColor(colors.text)
-                gravity = Gravity.CENTER
-                setPadding(dp(14f), dp(8f), dp(14f), dp(8f))
-                setOnClickListener {
-                    dismiss()
-                    service.commitText(suf)
-                }
-            })
-        }
-        val scroll = android.widget.HorizontalScrollView(service).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(row)
-        }
-        if (service.attachOverlay(scroll, topOnly = true, heightDp = 48)) overlay = scroll
-    }
-}
-
-/** 候选区显示剪贴板内容（搜狗式）：刚复制后键盘上方显示内容，点选快速上屏，可关闭。 */
+/** 复制后候选栏显示粘贴内容，只显示一次：点叉/输入文字后不再出。 */
 object ClipboardCandidateBar {
     private var overlay: View? = null
-    private var lastShownHash: Int = 0
+    private var lastShownHash = 0
     private val doneHashes = mutableSetOf<Int>()
     fun markDone() { if (lastShownHash != 0) doneHashes.add(lastShownHash); dismiss() }
-    fun dismiss() {
-        (overlay?.parent as? ViewGroup)?.removeView(overlay)
-        overlay = null
-    }
+    fun dismiss() { (overlay?.parent as? ViewGroup)?.removeView(overlay); overlay = null }
     fun checkAndShow(service: TrimeInputMethodService) {
-        val cm = service.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager ?: return
-        val clip = runCatching { cm.primaryClip }.getOrNull() ?: return
-        if (clip.itemCount == 0) return
-        val text = clip.getItemAt(0).coerceToText(service)?.toString()?.trim().orEmpty()
-        if (text.isEmpty() || text.length > 500) return
-        if (text.hashCode() in doneHashes) return
-        if (text.hashCode() == lastShownHash && overlay != null) return
-        lastShownHash = text.hashCode()
-        dismiss()
-        fun dp(v: Float) = dpOf(service, v)
+        EmailSuffixBar.dismiss()
+        val privacyOn = service.getSharedPreferences("menu_panel", android.content.Context.MODE_PRIVATE).getBoolean("privacy_on", false)
+        if (privacyOn) return
+        val cm = service.getSystemService("clipboard") as? android.content.ClipboardManager ?: return
+        if (android.os.Build.VERSION.SDK_INT >= 33 && cm.primaryClip?.description?.extras?.getBoolean("android.content.extra.IS_SENSITIVE", false) == true) return
+        val text = runCatching { cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(service)?.toString()?.trim() }.getOrNull().orEmpty()
+        if (text.isEmpty() || text.length > 500 || text.hashCode() in doneHashes) return
+        if (text.hashCode() == lastShownHash && overlay?.parent != null) return
+        lastShownHash = text.hashCode(); dismiss()
         val colors = PanelColors.current()
+        fun dp(v: Float) = dpOf(service, v)
         val row = LinearLayout(service).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(colors.bg)
-            setPadding(dp(14f), dp(6f), dp(8f), dp(6f))
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(colors.bg); setPadding(dp(14f), dp(6f), dp(8f), dp(6f))
         }
         row.addView(TextView(service).apply {
-            this.text = text.replace("\n", " ")
-            textSize = 16f; setTextColor(colors.text); maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
+            this.text = text.replace("\n", " "); textSize = 16f; setTextColor(colors.text)
+            maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-            setOnClickListener {
-                markDone()
-                service.commitText(text, countStats = false)
-            }
+            setOnClickListener { markDone(); service.commitText(text, false) }
         })
         row.addView(TextView(service).apply {
             this.text = "✕"; textSize = 16f; setTextColor(colors.hint)
             setPadding(dp(12f), dp(6f), dp(12f), dp(6f))
             setOnClickListener { markDone() }
         })
-        if (service.attachOverlay(row, topOnly = true, heightDp = 48)) overlay = row
+        overlay = row
+        if (!service.attachOverlay(row, true, null)) overlay = null
+    }
+}
+
+/** 点 @ 后邮箱后缀候选。 */
+object EmailSuffixBar {
+    private var overlay: View? = null
+    fun dismiss() { (overlay?.parent as? ViewGroup)?.removeView(overlay); overlay = null }
+    fun show(service: TrimeInputMethodService) {
+        ClipboardCandidateBar.dismiss()
+        dismiss()
+        val colors = PanelColors.current()
+        fun dp(v: Float) = dpOf(service, v)
+        val row = LinearLayout(service).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(colors.bg); setPadding(dp(8f), dp(6f), dp(8f), dp(6f))
+        }
+        for (suffix in listOf("qq.com", "163.com", "gmail.com", ".com", "126.com", "outlook.com", "hotmail.com", "icloud.com", ".cn", ".net")) {
+            row.addView(TextView(service).apply {
+                text = suffix; textSize = 16f; setTextColor(colors.text)
+                setPadding(dp(14f), dp(8f), dp(14f), dp(8f))
+                setOnClickListener { dismiss(); service.commitText(suffix) }
+            })
+        }
+        val scroll = android.widget.HorizontalScrollView(service).apply {
+            isHorizontalScrollBarEnabled = false; setBackgroundColor(colors.bg); addView(row)
+        }
+        overlay = scroll
+        if (!service.attachOverlay(scroll, true, null)) overlay = null
     }
 }

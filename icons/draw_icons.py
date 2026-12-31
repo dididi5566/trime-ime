@@ -27,22 +27,27 @@ for r_ in range(2):
   d.rounded_rectangle((u(x),u(y),u(x+w),u(y+h)),radius=u(5),fill=C)
 d.rounded_rectangle((u(x0),u(y0+2*(h+gy)),u(x0+4*w+3*gx),u(y0+2*(h+gy)+11)),radius=u(5),fill=C)
 icons['keyboard']=finish(im)
-# translate: circle r52 line9, arcs, 译 bold via stroke, centered, NO badge
-im,d=canvas(); cx=cy=72; r=50
-d.arc((u(cx-r),u(cy-r),u(cx+r),u(cy+r)),200,335,fill=C,width=int(u(9)))
-d.arc((u(cx-r),u(cy-r),u(cx+r),u(cy+r)),20,155,fill=C,width=int(u(9)))
-def arrow(ang,flip):
- a=math.radians(ang); px=cx+r*math.cos(a); py=cy+r*math.sin(a)
- tx,ty=(-math.sin(a),math.cos(a))
- if flip: tx,ty=-tx,-ty
- nx,ny=math.cos(a),math.sin(a)
- tip=(px+tx*15,py+ty*15); b1=(px-tx*3+nx*10,py-ty*3+ny*10); b2=(px-tx*3-nx*10,py-ty*3-ny*10)
- d.polygon([(u(tip[0]),u(tip[1])),(u(b1[0]),u(b1[1])),(u(b2[0]),u(b2[1]))],fill=C)
-arrow(335,False); arrow(155,True)
-fontpath=str(pathlib.Path.home()/'workspace/input-method/sogou-mi/fonts/MiSans-Regular.ttf')
-f=ImageFont.truetype(fontpath,int(u(58)))
-b=d.textbbox((0,0),'译',font=f,stroke_width=int(u(1.2)))
-d.text((u(cx)-(b[2]-b[0])/2-b[0],u(cy)-(b[3]-b[1])/2-b[1]),'译',font=f,fill=C,stroke_width=int(u(1.2)),stroke_fill=C)
+# translate v40: big thick arcs, large arrowheads, bold large glyph like original
+im,d=canvas(); cx=cy=72; r=56; w=10
+d.arc((u(cx-r),u(cy-r),u(cx+r),u(cy+r)),198,338,fill=C,width=int(u(w)))
+d.arc((u(cx-r),u(cy-r),u(cx+r),u(cy+r)),18,158,fill=C,width=int(u(w)))
+for _ang in (198,18):
+    _a=math.radians(_ang); _x=cx+51.5*math.cos(_a); _y=cy+51.5*math.sin(_a)
+    d.ellipse((u(_x-w/2),u(_y-w/2),u(_x+w/2),u(_y+w/2)),fill=C)
+def _hook(sign):
+    pts=[(42,-34),(56,-28),(52,-8),(44,-16)]
+    pts=[(cx+sign*x,cy+sign*y) for x,y in pts]
+    d.polygon([(u(x),u(y)) for x,y in pts],fill=C)
+_hook(1); _hook(-1)
+def _line(pts,lw=8):
+    d.line([(u(x),u(y)) for x,y in pts],fill=C,width=int(u(lw)),joint='curve')
+    for x,y in [pts[0],pts[-1]]:
+        d.ellipse((u(x-lw/2),u(y-lw/2),u(x+lw/2),u(y+lw/2)),fill=C)
+d.ellipse((u(40),u(42),u(52),u(54)),fill=C)
+_line([(36,64),(50,64),(50,98),(58,98)])
+_line([(64,46),(104,46)]); _line([(68,46),(100,64)],7.5); _line([(100,46),(68,64)],7.5)
+_line([(62,66),(106,66)]); _line([(64,80),(104,80)])
+_line([(84,72),(84,104)]); _line([(62,92),(106,92)])
 icons['translate']=finish(im)
 # scissors long blades, oval handles big hole, line8
 im,d=canvas(); cx=72

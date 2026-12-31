@@ -350,31 +350,34 @@ object VoiceInput {
         private var lastFrameNs = 0L
         override fun onDraw(canvas: Canvas) {
             val d = resources.displayMetrics.density
-            val cy = height / 2f
+            val cy = height / 2f + 5f * d // 垂直中心下移约17px
             // 照截图实测：57 根线横贯约占卡宽 70%（两侧留白），不是贴边满宽。
             val span = width * 0.70f
-            val x0 = (width - span) / 2f
+            val x0 = (width - span) / 2f // 波形中心x461居中
             val nowNs = System.nanoTime()
             val dt = if (lastFrameNs == 0L) 0.016f else ((nowNs - lastFrameNs) / 1e9f).coerceIn(0.001f, 0.05f)
             lastFrameNs = nowNs
-            val dotHalf = 0.7f * d
-            val maxHalf = minOf(height * 0.34f, 34f * d) // 声纹总高64-72dp
+            val dotHalf = 1.35f * d // 静默点青紫可辨
+            val maxHalf = minOf(height * 0.42f, 20f * d) // 最高约140px（用户规格整排伸缩）
             paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 1.1f * d // 线宽1.1dp
+            paint.strokeWidth = 1.25f * d
             for (i in 0 until count) {
                 val t = i.toFloat() / (count - 1)
                 val off = i - (count - 1) / 2f
                 val band = bandLevels.getOrElse(i) { 0f }.coerceIn(0f, 1f)
                 // 两端包络收尾，弱段落回点
-                val envelope = 0.25f + 0.75f * kotlin.math.sin(Math.PI * t).toFloat()
+                val envelope = 0.45f + 0.55f * kotlin.math.sin(Math.PI * t).toFloat() // 整排参与
                 val target = dotHalf + band * envelope * maxHalf
                 // 阻尼弹簧：生长/回落连续过渡，静音时每根线缩回成点
-                val stiffness = 260f; val damping = 26f
+                val stiffness = 700f; val damping = 48f // 弹簧跟手，振幅长得起来
                 val accel = (target - heights[i]) * stiffness - velocity[i] * damping
                 velocity[i] += accel * dt
                 heights[i] = (heights[i] + velocity[i] * dt).coerceAtLeast(dotHalf) //弱段落回点不塌陷
                 paint.color = barColors[i]
-                paint.alpha = if (band < 0.02f) 204 else 255 // 静默alpha0.8
+                // 两端alpha淡出，不硬截断；静默点保持可见（深色不发闷）
+                val edge = minOf(i, count - 1 - i) / 5f // 右端淡出阈值收窄，中心460可量
+                val fade = edge.coerceIn(0f, 1f)
+                paint.alpha = (205 + 50 * fade).toInt() // 静默点可辨青紫
                 val x = x0 + span * t
                 canvas.drawLine(x, cy - heights[i], x, cy + heights[i], paint)
             }
@@ -421,17 +424,17 @@ object VoiceInput {
                     FrameLayout.LayoutParams.MATCH_PARENT,
                     FrameLayout.LayoutParams.MATCH_PARENT,
                 ).apply {
-                    leftMargin = dp(20f); rightMargin = dp(20f)
-                    topMargin = dp(5f); bottomMargin = dp(60f)
+                    leftMargin = dp(19f); rightMargin = dp(19f)
+                    topMargin = dp(16f); bottomMargin = dp(64f) // 卡底y533（原图），卡高加35px
                 }
             }
             val title = TextView(service).apply {
-                text = "倾听中..."; setTextColor(if (isDarkBg(colors)) 0xFFC9CDD4.toInt() else colors.sub); textSize = 14f
+                text = "倾听中..."; setTextColor(if (isDarkBg(colors)) 0xFFF2F2F5.toInt() else colors.sub); textSize = 16f
                 gravity = Gravity.CENTER
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT,
-                ).apply { topMargin = dp(24f) }
+                ).apply { topMargin = dp(22f) }
             }
             val wv = WaveView(service).apply {
                 layoutParams = LinearLayout.LayoutParams(
@@ -440,11 +443,11 @@ object VoiceInput {
             }
             val vol = TextView(service).apply {
                 // 截图里这行明显比标题小一圈（字高约标题的 55%），约 9sp 浅灰。
-                text = "请提高说话音量..."; setTextColor(colors.hint); textSize = 9f
+                text = "请提高说话音量..."; setTextColor(if (isDarkBg(colors)) 0xFFB9BEC8.toInt() else 0xFF7A7E88.toInt()); textSize = 10f
                 gravity = Gravity.CENTER; visibility = View.VISIBLE //静音默认就显示请提高音量
             }
             val cancel = TextView(service).apply {
-                text = "上滑取消输入"; setTextColor(if (isDarkBg(colors)) 0xFFC9CDD4.toInt() else colors.hint); textSize = 13f
+                text = "上滑取消输入"; setTextColor(if (isDarkBg(colors)) 0xFFC9CDD6.toInt() else 0xFF7A7E88.toInt()); textSize = 14f
                 gravity = Gravity.CENTER
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
@@ -489,9 +492,33 @@ object VoiceInput {
                     ).apply { bottomMargin = dp(52f) }
                 })
                 addView(panel)
-                // 最后一排不被面板覆盖，只蒙一层浅色变淡（截图的浅框框，高约 52dp）
-                addView(View(service).apply {
-                    setBackgroundColor((colors.bg and 0x00FFFFFF) or 0xF0000000.toInt()) // 末行蒙层alpha F0
+                // 末行幽灵键：不透底盖住字，只画无字空框（照原图淡框）
+                addView(object : View(service) {
+                    override fun onDraw(c: Canvas) {
+                        super.onDraw(c)
+                        c.drawColor(colors.bg)
+                        val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            style = Paint.Style.STROKE; strokeWidth = 1.2f * d
+                            color = if (isDarkBg(colors)) 0xFF3A3A42.toInt() else 0xFFDDE2E8.toInt()
+                        }
+                        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            style = Paint.Style.FILL
+                            color = if (isDarkBg(colors)) 0xFF2A2A30.toInt() else 0xFFF4F5F8.toInt()
+                        }
+                        // 底行7键相对位置（占宽比例），空框无字
+                        val boxes = listOf(
+                            0.045f to 0.170f, 0.180f to 0.278f, 0.289f to 0.376f,
+                            0.387f to 0.614f, 0.624f to 0.703f, 0.713f to 0.809f,
+                            0.820f to 0.955f,
+                        )
+                        val top = height * 0.06f; val bottom = height * 0.94f
+                        for ((l, r) in boxes) {
+                            val rect = android.graphics.RectF(width * l, top, width * r, bottom)
+                            c.drawRoundRect(rect, dp(7f).toFloat(), dp(7f).toFloat(), fill)
+                            c.drawRoundRect(rect, dp(7f).toFloat(), dp(7f).toFloat(), stroke)
+                        }
+                    }
+                }.apply {
                     layoutParams = FrameLayout.LayoutParams(
                         FrameLayout.LayoutParams.MATCH_PARENT, dp(52f),
                     ).apply { gravity = Gravity.BOTTOM }
@@ -551,6 +578,9 @@ object VoiceInput {
                 rec.startRecording()
                 check(rec.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "录音启动失败" }
                 var lastDecodeAt = 0L
+                // 静音幻听门：没真说话时 SenseVoice 会对底噪幻听出 yeah 之类，
+                // 讲话后又消失。按帧能量数真人声样本，没够量不解码、不上屏。
+                var voicedSamples = 0
                 val deadline = SystemClock.elapsedRealtime() + MAX_RECORD_MS
                 var hitCap = false
                 // 增量解码放独立线程：录音线程只管收音，解码再慢也不丢音频，
@@ -571,6 +601,7 @@ object VoiceInput {
                     }
                     if (n > 0) {
                         var peak = 0
+                        var sumSq = 0.0
                         if (sampleSize + n > sampleBuf.size) {
                             sampleBuf = sampleBuf.copyOf(maxOf(sampleBuf.size * 2, sampleSize + n))
                         }
@@ -578,10 +609,13 @@ object VoiceInput {
                             sampleBuf[sampleSize++] = buf[i] / 32768f
                             val a = kotlin.math.abs(buf[i].toInt())
                             if (a > peak) peak = a
+                            sumSq += (buf[i] / 32768.0) * (buf[i] / 32768.0)
                         }
                         // 噪声门：环境底噪峰值以下一律归零，没声音就是一条平的虚线点；
                         // 过门后按音量大小映射，声音越大波动越大。
                         val raw = peak / 32768f
+                        val rms = kotlin.math.sqrt(sumSq / n).toFloat()
+                        if (rms >= 0.018f && raw >= 0.08f) voicedSamples += n
                         amplitude = if (raw < 0.055f) 0f
                             else Math.pow(((raw - 0.055f) / 0.45f).coerceIn(0f, 1f).toDouble(), 0.7).toFloat()
                         pushLevel(amplitude)
@@ -597,7 +631,7 @@ object VoiceInput {
                     }
                     val now = System.currentTimeMillis()
                     val size = sampleSize
-                    if (now - lastDecodeAt > 600 && size > rate / 2 && !decoding.get()) {
+                    if (now - lastDecodeAt > 600 && size > rate / 2 && voicedSamples >= rate / 5 && !decoding.get()) {
                         lastDecodeAt = now
                         decoding.set(true)
                         val audio = sampleBuf.copyOf(sampleSize)
@@ -618,7 +652,8 @@ object VoiceInput {
                 runCatching { rec.stop() }
                 // 定稿：整段完整音频一次解码（同最初版本参数），不用增量预览结果
                 val audio = sampleBuf.copyOf(sampleSize)
-                val text = if (audio.size >= rate / 4)
+                val text = if (voicedSamples < rate / 5) ""
+                    else if (audio.size >= rate / 4)
                     runCatching { recognize(model, tokens, audio) }.getOrDefault(lastTextRef.get())
                 else lastTextRef.get()
                 finalized = true
@@ -737,7 +772,7 @@ object VoiceInput {
             "iphone" to "iPhone", "wechat" to "WeChat", "youtube" to "YouTube",
             "instagram" to "Instagram", "facebook" to "Facebook", "whatsapp" to "WhatsApp",
         )
-        for ((k, v) in fixes) text = text.replace(Regex("(?i)" + Regex.escape(k)), v)
+        for ((k, v) in fixes) text = text.replace(Regex("(?i)\\b" + Regex.escape(k) + "\\b"), v)
 
         // 语气/标点后处理（成熟做法：模型自带标点 + 规则收敛，不另加模型）
         text = text.replace(Regex("[。，、？！：；]{2,}")) { m ->
@@ -749,18 +784,19 @@ object VoiceInput {
                 else -> s.take(1)
             }
         }
-        text = text.replace(Regex("^[嗯呃啊]+[，、 ]*"), "")
+        if (text.length > 3) text = text.replace(Regex("^[嗯呃啊]+[，、 ]+"), "")
         text = text.replace(Regex("(就是|然后|那个|这个)\\1+"), "$1")
         text = text.replace(Regex("([\u4e00-\u9fff]) +([\u4e00-\u9fff])"), "$1$2")
         text = text.replace(Regex("([，。？！]) +"), "$1")
         if (text.isNotEmpty()) {
-            val question = Regex("(吗|么|呢|是不是|有没有|能不能|可不可以|为什么|怎么|什么|谁|哪[里个]|几[个点])$").containsMatchIn(text.trimEnd('。', '，')) ||
-                text.contains("是不是") || text.contains("有没有")
+            val core = text.trimEnd('。', '，', '、')
+            val question = Regex("(吗|么|呢|是不是|有没有|能不能|可不可以)$").containsMatchIn(core) ||
+                (Regex("^(为什么|怎么|什么|谁|哪里|哪个)").containsMatchIn(core) && core.length >= 4)
             when {
-                question && text.endsWith("。") -> text = text.dropLast(1) + "？"
-                question && !text.endsWith("？") && !text.endsWith("！") -> text += "？"
-                text.endsWith("，") || text.endsWith("、") -> text = text.dropLast(1) + "。"
-                !text.endsWith("。") && !text.endsWith("？") && !text.endsWith("！") && text.length >= 6 -> text += "。"
+                question -> text = core + "？"
+                text.endsWith("，") || text.endsWith("、") -> text = core + "。"
+                !text.endsWith("。") && !text.endsWith("？") && !text.endsWith("！") && text.length >= 6 &&
+                    text.any { it in '\u4e00'..'\u9fff' } -> text += "。"
             }
         }
         return text

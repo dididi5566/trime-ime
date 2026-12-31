@@ -687,6 +687,8 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         com.osfans.trime.util.MyPage.dismiss()
         com.osfans.trime.util.KeyboardSelectPanel.dismiss()
         com.osfans.trime.util.TranslateBar.dismiss()
+        com.osfans.trime.util.ClipboardCandidateBar.dismiss()
+        com.osfans.trime.util.EmailSuffixBar.dismiss()
         com.osfans.trime.util.VoiceInput.dismissForFinish()
         decorLocationUpdated = false
         inputView?.dismissCandidateActionMenu()
@@ -748,7 +750,7 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         if (countStats && !skipClose) com.osfans.trime.util.InputStats.record(this, text)
         InputFeedbackManager.textCommitSpeak(text)
         if (text == "@") com.osfans.trime.util.EmailSuffixBar.show(this)
-        else if (!text.contains(".com") && !text.contains(".cn") && !text.contains(".net")) com.osfans.trime.util.EmailSuffixBar.dismiss()
+        else if (!text.contains(".")) com.osfans.trime.util.EmailSuffixBar.dismiss()
     }
 
     /**

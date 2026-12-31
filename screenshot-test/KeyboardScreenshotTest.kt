@@ -80,6 +80,7 @@ class KeyboardScreenshotTest {
         const val H = 818
         const val DENSITY = 921f / 392.7f // 2.345 px/dp，截图坐标系
         val OUT = File("/home/hatch/workspace/input-method/screenshots")
+        var fakeComposing = false
     }
 
     private lateinit var app: Application
@@ -126,7 +127,7 @@ class KeyboardScreenshotTest {
         override val isReady = true
         override val schemaCached = fakeSchema()
         override val statusCached: StatusProto
-            get() = StatusProto(isComposing = false, isAsciiMode = options["ascii_mode"] ?: false)
+            get() = StatusProto(isComposing = fakeComposing, isAsciiMode = options["ascii_mode"] ?: false)
         override val compositionCached = CompositionProto()
         override val hasMenu = false
         override val paging = false
@@ -347,7 +348,15 @@ class KeyboardScreenshotTest {
                 ),
             ),
         )
-        shot("02-candidate") // 候选容器固定高，与主键盘同高
+        fakeComposing = true; fun inv(v: android.view.View){ v.invalidate(); if(v is android.view.ViewGroup) for(i in 0 until v.childCount) inv(v.getChildAt(i)) }; inv(inputView); shot("02-candidate"); fakeComposing = false // 候选容器固定高，与主键盘同高
+
+        // 单个候选必须靠左一格，不能拉满整行居中（真机实测「你」在中间）
+        inputView.handleMessageForTest(
+            RimeMessage.BulkCandidatesMessage(
+                Candidates.Bulk(total = 1, highlighted = 0, candidates = arrayOf(CandidateProto("你", "", "1"))),
+            ),
+        )
+        fakeComposing = true; inv(inputView); shot("02b-candidate-single"); fakeComposing = false
 
         inputView.handleMessageForTest(RimeMessage.CompositionMessage(CompositionProto()))
         inputView.handleMessageForTest(RimeMessage.BulkCandidatesMessage(Candidates.Bulk(total=0, highlighted=0, candidates=arrayOf())))

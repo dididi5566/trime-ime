@@ -11,3 +11,21 @@ patch:
   # 会和26键共用同一个 userdb，九键数字编码混进去污染调频
   translator/user_dict: wanxiang_t9
   translator/enable_user_dict: true
+  charset_filter:
+    - option: charset_filter
+      base: a
+      addlist:
+        - "诶濛硷氽尛躝〇冇吔磺咗囧屌鲶芶咲畑垅𰻝𰻞龍朙頔雲𲰼"
+      blacklist: ["𪦕"]
+    - option: s2t
+      base: fa
+      addlist: ["𲰼"]
+      blacklist: ["𪦕"]
+    - option: s2hk
+      base: ha
+      addlist: ["𲰼"]
+      blacklist: ["𪦕"]
+    - option: s2tw
+      base: ta
+      addlist: ["𲰼"]
+      blacklist: ["𪦕"]

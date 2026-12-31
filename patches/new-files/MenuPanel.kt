@@ -20,6 +20,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import com.osfans.trime.core.data.DataManager
 import com.osfans.trime.data.prefs.AppPrefs
 import com.osfans.trime.data.theme.ColorManager
 import com.osfans.trime.data.theme.ThemeManager
@@ -27,6 +28,7 @@ import com.osfans.trime.ime.core.TrimeInputMethodService
 import com.osfans.trime.ime.keyboard.KeyboardWindow
 import com.osfans.trime.ui.main.MainActivity
 import com.osfans.trime.ui.main.NavigationRoute
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -497,6 +499,19 @@ object MenuPanel {
         MenuIcon.FEEDBACK to "意见反馈",
     )
 
+    private val defaultHidden = setOf(
+        "语音", "皮肤", "常用语", "面对面翻译", "拍照输入",
+        "祝福语", "离线语音", "跨屏输入", "个性短语", "隐私输入",
+    )
+    private fun visibleItems(): List<Pair<MenuIcon, String>> {
+        val hidden = runCatching {
+            val f = File(DataManager.userDataDir, "menu_hidden.txt")
+            if (f.exists()) f.readLines().map { it.trim().trim('\uFEFF') }.filter { it.isNotEmpty() }.toSet()
+            else defaultHidden
+        }.getOrDefault(defaultHidden)
+        return items.filter { it.second !in hidden }
+    }
+
     fun isShowing() = overlay?.parent != null
 
     fun dismiss() {
@@ -553,7 +568,7 @@ object MenuPanel {
             // 四列中心x160/361/560/758、首行图标中心y226（原图）
             setPadding(dp(27f), dp(15f), dp(27f), dp(16f)) // 底垫高：滚到底行界对齐，半截标签进遮罩
         }
-        for ((icon, label) in items) {
+        for ((icon, label) in visibleItems()) {
             val cell = LinearLayout(service).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
                 setPadding(0, dp(13f), 0, dp(3f)) // 图标加大后收行距，第三行标签完整露出
@@ -1273,6 +1288,7 @@ object MyPage {
     }
 
     fun show(service: TrimeInputMethodService) {
+        ClipboardCandidateBar.dismiss()
         dismiss()
         MenuPanel.dismiss()
         KeyboardSelectPanel.dismiss()
@@ -1600,5 +1616,72 @@ object MyPage {
             .create()
         runCatching { service.showDialog(dialog) }
             .onFailure { toast(service, "打不开选择框") }
+    }
+}
+
+/** 复制后候选栏显示粘贴内容，只显示一次：点叉/输入文字后不再出。 */
+object ClipboardCandidateBar {
+    private var overlay: View? = null
+    private var lastShownHash = 0
+    private val doneHashes = mutableSetOf<Int>()
+    fun markDone() { if (lastShownHash != 0) doneHashes.add(lastShownHash); dismiss() }
+    fun dismiss() { (overlay?.parent as? ViewGroup)?.removeView(overlay); overlay = null }
+    fun checkAndShow(service: TrimeInputMethodService) {
+        EmailSuffixBar.dismiss()
+        val privacyOn = service.getSharedPreferences("menu_panel", android.content.Context.MODE_PRIVATE).getBoolean("privacy_on", false)
+        if (privacyOn) return
+        val cm = service.getSystemService("clipboard") as? android.content.ClipboardManager ?: return
+        if (android.os.Build.VERSION.SDK_INT >= 33 && cm.primaryClip?.description?.extras?.getBoolean("android.content.extra.IS_SENSITIVE", false) == true) return
+        val text = runCatching { cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(service)?.toString()?.trim() }.getOrNull().orEmpty()
+        if (text.isEmpty() || text.length > 500 || text.hashCode() in doneHashes) return
+        if (text.hashCode() == lastShownHash && overlay?.parent != null) return
+        lastShownHash = text.hashCode(); dismiss()
+        val colors = PanelColors.current()
+        fun dp(v: Float) = dpOf(service, v)
+        val row = LinearLayout(service).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(colors.bg); setPadding(dp(14f), dp(6f), dp(8f), dp(6f))
+        }
+        row.addView(TextView(service).apply {
+            this.text = text.replace("\n", " "); textSize = 16f; setTextColor(colors.text)
+            maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            setOnClickListener { markDone(); service.commitText(text, false) }
+        })
+        row.addView(TextView(service).apply {
+            this.text = "✕"; textSize = 16f; setTextColor(colors.hint)
+            setPadding(dp(12f), dp(6f), dp(12f), dp(6f))
+            setOnClickListener { markDone() }
+        })
+        overlay = row
+        if (!service.attachOverlay(row, true, null)) overlay = null
+    }
+}
+
+/** 点 @ 后邮箱后缀候选。 */
+object EmailSuffixBar {
+    private var overlay: View? = null
+    fun dismiss() { (overlay?.parent as? ViewGroup)?.removeView(overlay); overlay = null }
+    fun show(service: TrimeInputMethodService) {
+        ClipboardCandidateBar.dismiss()
+        dismiss()
+        val colors = PanelColors.current()
+        fun dp(v: Float) = dpOf(service, v)
+        val row = LinearLayout(service).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(colors.bg); setPadding(dp(8f), dp(6f), dp(8f), dp(6f))
+        }
+        for (suffix in listOf("qq.com", "163.com", "gmail.com", ".com", "126.com", "outlook.com", "hotmail.com", "icloud.com", ".cn", ".net")) {
+            row.addView(TextView(service).apply {
+                text = suffix; textSize = 16f; setTextColor(colors.text)
+                setPadding(dp(14f), dp(8f), dp(14f), dp(8f))
+                setOnClickListener { dismiss(); service.commitText(suffix) }
+            })
+        }
+        val scroll = android.widget.HorizontalScrollView(service).apply {
+            isHorizontalScrollBarEnabled = false; setBackgroundColor(colors.bg); addView(row)
+        }
+        overlay = scroll
+        if (!service.attachOverlay(scroll, true, null)) overlay = null
     }
 }

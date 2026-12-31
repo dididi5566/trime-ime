@@ -191,46 +191,56 @@ object ClipboardHelper :
             .getOrNull() ?: return
         if (ts > 0) {
             lastClipTimestamp = ts
+            lastClipHash = runCatching { clipboardManager.primaryClip?.getItemAt(0)?.text?.toString()?.hashCode() }.getOrNull() ?: lastClipHash
             seenPrefs().edit().putLong("last_clip_timestamp", ts).apply()
         }
     }
 
     private fun ingest(clip: android.content.ClipData) {
         if (!::clbDao.isInitialized) return
-        // 敏感内容（密码/验证码，系统标了 IS_SENSITIVE）不进历史。
         if (Build.VERSION.SDK_INT >= 33 &&
             clip.description.extras?.getBoolean(
                 "android.content.extra.IS_SENSITIVE", false,
             ) == true
         ) return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val timestamp = clip.description.timestamp
-            val seen = if (::appContext.isInitialized) {
-                seenPrefs().getLong("last_clip_timestamp", -1L)
-            } else -1L
-            if (timestamp > 0 && (timestamp == lastClipTimestamp || timestamp == seen)) return
-            lastClipTimestamp = timestamp
-            if (::appContext.isInitialized && timestamp > 0) {
-                seenPrefs().edit().putLong("last_clip_timestamp", timestamp).apply()
-            }
-        } else {
-            val timestamp = System.currentTimeMillis()
-            val hash = clip.hashCode()
-            if (timestamp - lastClipTimestamp < 100L && hash == lastClipHash) return
-            lastClipTimestamp = timestamp
-            lastClipHash = hash
+        // 先同步把文字读出来再标记已处理：键盘没露面时系统可能给空内容，
+        // 旧逻辑先记时间戳、后读文字，读空了也算处理过，之后点开面板
+        // importCurrentClip 见时间戳相同直接跳过，新复制永远进不来。
+        val text = runCatching {
+            if (clip.itemCount == 0) null
+            else clip.getItemAt(0).text?.toString()
+                ?: clip.getItemAt(0).coerceToText(appContext)?.toString()
+        }.getOrNull()
+        if (text.isNullOrBlank()) return
+        val timestamp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            clip.description.timestamp
+        } else 0L
+        val hash = text.hashCode()
+        val seen = if (::appContext.isInitialized) {
+            seenPrefs().getLong("last_clip_timestamp", -1L)
+        } else -1L
+        // 同一条只进一次；时间戳为0（部分系统不给）时靠内容哈希判重，
+        // 但复制了新内容哈希不同照样进，不会卡死在第一条。
+        if (timestamp > 0 && timestamp == lastClipTimestamp && hash == lastClipHash) return
+        if (timestamp > 0 && timestamp == seen && hash == lastClipHash) return
+        if (timestamp <= 0 && hash == lastClipHash &&
+            System.currentTimeMillis() - lastClipTimestamp < 1000L
+        ) return
+        lastClipTimestamp = if (timestamp > 0) timestamp else System.currentTimeMillis()
+        lastClipHash = hash
+        if (::appContext.isInitialized && timestamp > 0) {
+            seenPrefs().edit().putLong("last_clip_timestamp", timestamp).apply()
         }
         launch {
             mutex.withLock {
-                val bean = DatabaseBean.fromClipData(clip) ?: return@withLock
-                if (bean.text.isNullOrBlank()) return@withLock
-                if (bean.text.matchesAny(outputRules) ||
-                    bean.text.removeRegexSet(compareRules).isEmpty()
+                val bean = DatabaseBean(text = text!!)
+                if (text!!.matchesAny(outputRules) ||
+                    text!!.removeRegexSet(compareRules).isEmpty()
                 ) {
                     return@withLock
                 }
                 try {
-                    clbDao.find(bean.text)?.let {
+                    clbDao.find(text!!)?.let {
                         updateLastBean(it.copy(time = bean.time))
                         clbDao.updateTime(it.id, bean.time)
                         return@withLock
