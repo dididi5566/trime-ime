@@ -1,11 +1,11 @@
 {
-  "version": 25,
-  "min_release": 41,
+  "version": 26,
+  "min_release": 43,
   "files": [
     {
       "source": "theme/trime-custom.trime.yaml",
       "target": "trime.yaml",
-      "sha256": "4aeeddcf5a6939d86d2cc0cd1a8c201e5d84b86687e49048f4c593afddda0223"
+      "sha256": "ee280f584cbe6f46d2334df0c2c8ace3cce70c480796c842fef8ddb4192b4de8"
     },
     {
       "source": "dict/custom_phrase.txt",
@@ -15,7 +15,7 @@
     {
       "source": "dict/custom_phrase.dict.yaml",
       "target": "custom_phrase.dict.yaml",
-      "sha256": "c9968c3f530eac3cb9bf4303508e59392db2e227c94e4ef79a89c90b32d74187"
+      "sha256": "f910abf8902d9ea2b30574f14143892ffb50199065d50935fa47ecf71b283959"
     },
     {
       "source": "dict/user.dict.yaml",
@@ -25,37 +25,37 @@
     {
       "source": "icons/grid.png",
       "target": "backgrounds/icons/grid.png",
-      "sha256": "6f7ba14b8c45c1b45a215f1fb83fa08c7b594b13f69c4a5b32f93f1626f2e44b"
+      "sha256": "5b2eccf2c4cfb0526b314d0210602650bc951ee9d9b7ee70cf4d6c34e5cf8dcc"
     },
     {
       "source": "icons/emoji.png",
       "target": "backgrounds/icons/emoji.png",
-      "sha256": "f8a7359f6f5318c946fd67c86d20066ce8298f133b24eb4dfb7b5a025733b1a3"
+      "sha256": "777cf0f9afda4a2cf5dbdfaaae23daa652068a96eb627a4136e671e48a1056b7"
     },
     {
       "source": "icons/keyboard.png",
       "target": "backgrounds/icons/keyboard.png",
-      "sha256": "e934d68f7f42d62302162d23e0237fc302bfef31990ca8cc21af4d3b10c4d02f"
+      "sha256": "ae847799a5556f715aab38e696936c7af331a116a779232a2eddf752878b8075"
     },
     {
       "source": "icons/translate.png",
       "target": "backgrounds/icons/translate.png",
-      "sha256": "60e08cbd94e7730b76d57b5d1c39a8c93f72e4a6e9b85a8ba608c2092367b9f4"
+      "sha256": "6824405165dab2d64fb8c644e9a778cec6ab3cb0d827d190eab69c32a667742f"
     },
     {
       "source": "icons/scissors.png",
       "target": "backgrounds/icons/scissors.png",
-      "sha256": "4f7a9f0d86c99eafc0c49e618ddc028601322442c463976c005555d476e7f012"
+      "sha256": "6d00d1e83315341abe087ba918123cc834d4223267381dc2828a4a7bec8d3aff"
     },
     {
       "source": "icons/chevron.png",
       "target": "backgrounds/icons/chevron.png",
-      "sha256": "b0d99dbcd339bfd0de420179383e0a6bc252583ec5bba6f8d07f8ca9738e3462"
+      "sha256": "470b9d90de9a401fa184f8e8058ab6b364942404d89ba40464c9ec8a8cc07190"
     },
     {
       "source": "config/wanxiang.custom.yaml",
       "target": "wanxiang.custom.yaml",
-      "sha256": "917ed1031233ad3d3c39402be734afdf43a24f6460929cdad3330b54ac7c3e74"
+      "sha256": "09e8d39362c25f05f8b9433e7a8e2cd1c96a7992aec9646f57c12d899400c8d8"
     },
     {
       "source": "config/default.custom.yaml",
@@ -80,17 +80,17 @@
     {
       "source": "icons/zhongying.png",
       "target": "backgrounds/icons/zhongying.png",
-      "sha256": "605962ad543b7d3eee79b89307ffd20f0458b4702a893bc2e1360f4116238272"
+      "sha256": "19d505a9685bbdece175cd8996df9a0ae903400f2554d6a864afc0ea836fa6c3"
     },
     {
       "source": "config/wanxiang_t9.custom.yaml",
       "target": "wanxiang_t9.custom.yaml",
-      "sha256": "3a4a7e0c5ea43229fd93c51c361d3cb85aecb8a86a8b49e96744e5b3cf577f53"
+      "sha256": "50b5de15be1d09ff0d46f2dda594bd926d031f75b42102c840b153f5481671ec"
     },
     {
       "source": "icons/edit.png",
       "target": "backgrounds/icons/edit.png",
-      "sha256": "34f02509085fe131dfff7c55443a3d1ebf4ce52a4b338ce4607841bb36abfbf6"
+      "sha256": "d205ec8e6de253f8a5ff810b0c6559a5e82369440004f35edcfc0df0e675e000"
     },
     {
       "source": "icons/zhong.png",
@@ -125,12 +125,12 @@
     {
       "source": "icons/mic.png",
       "target": "backgrounds/icons/mic.png",
-      "sha256": "9bf5a9dedc567a9445ac66117eca4551e4bf48e3d64250be70f4df8dd0b5fb2b"
+      "sha256": "ce8eed49c74c18b7cb1b0b8e4ece9087751d454f817283ff232a493d2db406b5"
     },
     {
       "source": "lua/wanxiang/charset_filter.lua",
       "target": "lua/wanxiang/charset_filter.lua",
-      "sha256": "fe3006d1bd2199b2eddb1c56cac65a22b985469562b8a77d5ad555cc7fb22318"
+      "sha256": "2918dc77261e293aad3cc41f353cda02a32a584f69ca994bd688e8f28e8b0577"
     }
   ]
 }

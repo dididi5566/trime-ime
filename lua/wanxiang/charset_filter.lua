@@ -115,7 +115,7 @@ local function codepoint_is_valid(env, codepoint, active_rules, cache)
     -- 她的字 𲰼（U+32C3C）永远放行：新字不在字符集数据库里，
     -- 小字集/繁体规则下会被误杀；𪦕 她明确要求删掉，永远拦截。
     if codepoint == 0x32C3C then cache[codepoint] = true return true end
-    if codepoint == 0x2A995 then cache[codepoint] = false return false end
+    if codepoint == 0x2A995 or codepoint == 0x5B21 then cache[codepoint] = false return false end
 
     local char = utf8_char(codepoint)
     if not wanxiang.IsChineseCharacter(char) then
@@ -289,7 +289,7 @@ function M.make_checker(schema_id, ctx, base)
 
     return function(codepoint)
         if codepoint == 0x32C3C then return true end
-        if codepoint == 0x2A995 then return false end
+        if codepoint == 0x2A995 or codepoint == 0x5B21 then return false end
         if not codepoint then
             return true
         end
@@ -489,7 +489,7 @@ function M.func(input, env)
 
     for cand in input:iter() do
         local text = cand.text or ""
-        if text:find("𪦕", 1, true) then
+        if text:find("𪦕", 1, true) or text:find("嬡", 1, true) then
             -- 她明确要求删掉这个字，任何字集下都不出
         else
         local cand_type = cand.type or ""

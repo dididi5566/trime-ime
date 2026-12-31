@@ -65,7 +65,7 @@ preedit: # 预编辑文本视图参数
   top_start_radius: 4 # 始上端圆角（浮点）
   top_end_radius: 4 # 末上端圆角（浮点）
   foreground: # 前景样式
-    font_size: 12 # 预编辑（塞进候选栏顶部14dp）
+    font_size: 18 # 预编辑拼音浮框
 window: # 候选悬浮窗（旧 style/window+layout 已废弃，迁移到顶层 window 模型）
   insets: { vertical: 4, horizontal: 4 }
   item_padding: { vertical: 2, horizontal: 8 }
@@ -79,7 +79,7 @@ window: # 候选悬浮窗（旧 style/window+layout 已废弃，迁移到顶层 
 style:
   keyboard_height: 238 #锁定键盘高度，避免切换时键盘高度变化而造成闪烁
   keyboard_height_land: 200 #锁定横屏下键盘高度，避免切换时键盘高度变化而造成闪烁
-  keyboard_padding: 17.1 #视觉边距44px=格边距40px(17.1dp)+半间隙4px 竖屏模式下，屏幕左右两侧与键盘的距离（曲面屏减少误触）
+  keyboard_padding: 7.1 #视觉边距44px=格边距40px(17.1dp)+半间隙4px 竖屏模式下，屏幕左右两侧与键盘的距离（曲面屏减少误触）
   keyboard_padding_left: 15 #竖屏屏模式下，左手键盘布局，屏幕左侧与键盘的距离
   keyboard_padding_right: 15 #竖屏屏模式下，左手键盘布局，屏幕右侧与键盘的距离
   keyboard_padding_bottom: 0 #竖屏模式下，屏幕下边缘与键盘的距离（避免误触发全面屏手势）
@@ -685,7 +685,7 @@ liquid_keyboard:
 # 状态栏工具
 
 tool_bar:
-  button_spacing: 6 #按钮间距：中心距约140px（5时中段更偏右，实测6最接近）
+  button_spacing: 14 #中心距140px=按钮46dp+间距14dp
   button_font: [iconfont.ttf] #按钮字体，内置质感设计图标样式（ic@+名称或\u+U码）
 
   #🔴左侧固定主按钮：
@@ -700,11 +700,11 @@ tool_bar:
       horizontal_inset: 2      #水平方向内缩量
     #前景配置：
     foreground:
-      style: "icons/grid.png"      #四宫格图片前景（backgrounds/icons/grid.png，灰106,108,113）
+      style: "vec@grid"      #四宫格图片前景（backgrounds/icons/grid.png，灰106,108,113）
       normal: toolbar_icon_color  #字色（原图工具栏灰106,108,113）
       highlight: toolbar_icon_color      #字高亮
       font_size: 17      #字号
-      padding: 17      #四宫格40px
+      padding: 13      #四宫格40px
       # size: [53, 55]      #视图控件宽高，非字符宽高，适用于图片形式前景
     action: menu_keyboard      #按钮点击事件
 
@@ -717,11 +717,11 @@ tool_bar:
         type: rectangle #跟随主按钮背景高亮形状
         corner_radius: 10 #跟随主按钮背景圆角
       foreground:
-        style: "icons/chevron.png" #收起下箭头37x18
+        style: "vec@chevron" #收起下箭头37x18
         highlight: toolbar_icon_color
         normal: toolbar_icon_color
         font_size: 17
-        padding: 17
+        padding: 13
       action: Hide
   #🔴剪贴板：
     - # clipboard_button
@@ -730,11 +730,11 @@ tool_bar:
         type: rectangle
         corner_radius: 10
       foreground:
-        style: "icons/scissors.png" #剪刀43x40椭圆柄
+        style: "vec@scissors" #剪刀43x40椭圆柄
         highlight: toolbar_icon_color
         normal: toolbar_icon_color
         font_size: 18
-        padding: 15
+        padding: 13
       action: clipboard_panel
   #🔴中英文切换：
     - # mode_button
@@ -743,11 +743,11 @@ tool_bar:
         type: rectangle
         corner_radius: 10
       foreground:
-        style: "icons/translate.png" #圆圈译带箭头+小i
+        style: "vec@translate" #圆圈译带箭头+小i
         highlight: toolbar_icon_color
         normal: toolbar_icon_color
         font_size: 17
-        padding: 17
+        padding: 13
       action: translate_bar
     - # menu_button
       background:
@@ -755,11 +755,11 @@ tool_bar:
         type: rectangle
         corner_radius: 10
       foreground:
-        style: "icons/keyboard.png" #键盘点阵42x30
+        style: "vec@keyboard" #键盘点阵42x30
         highlight: toolbar_icon_color
         normal: toolbar_icon_color
         font_size: 17
-        padding: 17
+        padding: 13
       action: keyboard_select
   #🔴表情：
     - # emoji_button
@@ -768,11 +768,11 @@ tool_bar:
         type: rectangle
         corner_radius: 10
       foreground:
-        style: "icons/emoji.png" #表情笑脸42px
+        style: "vec@emoji" #表情笑脸42px
         highlight: toolbar_icon_color
         normal: toolbar_icon_color
         font_size: 17
-        padding: 16
+        padding: 13
       action: liquid_keyboard_emoji
 preset_keyboards:
   # 小米式符号面板：左栏常用/中文/英文/网址+锁+返回，右4列x5行白底网格（照用户截图）
